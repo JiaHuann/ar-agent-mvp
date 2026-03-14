@@ -1,0 +1,532 @@
+/* ============================================================
+ * 🔥 侧边透视面板样式
+ * 
+ * 设计原则:
+ * - 从屏幕两侧滑入，带 3D 透视旋转
+ * - 左侧面板向右倾斜 (rotateY +15°)
+ * - 右侧面板向左倾斜 (rotateY -15°)
+ * - 毛玻璃半透明效果，不遮挡中心视野
+ * - 符合 AR 眼镜的外围视觉区域
+ * ============================================================ */
+
+.side-panel-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  overflow: hidden;
+  perspective: 1000px;
+  transition: opacity 0.25s ease;
+}
+
+/* 🔥 缺陷四: 隐藏状态 */
+.side-panel-overlay.sp-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---- 容器 ---- */
+.side-panel-container {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: auto;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+.side-panel-container::-webkit-scrollbar { width: 0; }
+
+/* 🔥 左侧面板容器 — 需避开 BottomNav(56px) + safe-area-inset-left */
+.side-panel-container.side-left {
+  left: calc(60px + env(safe-area-inset-left, 0px));
+  align-items: flex-start;
+  transform-origin: left center;
+}
+
+.side-panel-container.side-right {
+  right: 12px;
+  align-items: flex-end;
+  transform-origin: right center;
+}
+
+/* ---- 单个面板卡片 ---- */
+.side-panel-card {
+  background: rgba(12, 12, 28, 0.10);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 14px;
+  padding: 10px 12px;
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+  min-width: 110px;
+  max-width: 155px;
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.3),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+  overflow: hidden;
+}
+
+/* 🔥 左侧面板 - 向右透视旋转（缺陷三修复: 减小旋转角+右移，防止超出屏幕） */
+.side-panel-card.side-left {
+  transform-origin: left center;
+  transform: perspective(800px) rotateY(8deg) translateX(4px);
+}
+
+.side-panel-card.side-left.sp-expanded {
+  transform: perspective(800px) rotateY(4deg) translateX(6px);
+  max-width: 190px;
+}
+
+/* 🔥 右侧面板 - 向左透视旋转 */
+.side-panel-card.side-right {
+  transform-origin: right center;
+  transform: perspective(800px) rotateY(-12deg) translateX(0);
+}
+
+.side-panel-card.side-right.sp-expanded {
+  transform: perspective(800px) rotateY(-6deg) translateX(-4px);
+  max-width: 240px;
+}
+
+/* ---- 入场动画 ---- */
+.side-panel-card.side-left.sp-entering {
+  animation: spSlideInLeft 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.side-panel-card.side-right.sp-entering {
+  animation: spSlideInRight 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes spSlideInLeft {
+  from {
+    opacity: 0;
+    transform: perspective(800px) rotateY(25deg) translateX(-40px) scale(0.85);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(800px) rotateY(8deg) translateX(4px) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes spSlideInRight {
+  from {
+    opacity: 0;
+    transform: perspective(800px) rotateY(-35deg) translateX(60px) scale(0.85);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(800px) rotateY(-12deg) translateX(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+/* ---- 退场动画 ---- */
+/* 🔥 缺陷五: 加速退出动画 0.15s */
+.side-panel-card.side-left.sp-exiting {
+  animation: spSlideOutLeft 0.15s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.side-panel-card.side-right.sp-exiting {
+  animation: spSlideOutRight 0.15s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes spSlideOutLeft {
+  from { opacity: 1; }
+  to {
+    opacity: 0;
+    transform: perspective(800px) rotateY(25deg) translateX(-30px) scale(0.9);
+    filter: blur(4px);
+  }
+}
+
+@keyframes spSlideOutRight {
+  from { opacity: 1; }
+  to {
+    opacity: 0;
+    transform: perspective(800px) rotateY(-35deg) translateX(40px) scale(0.9);
+    filter: blur(4px);
+  }
+}
+
+/* ---- 交互状态 ---- */
+
+/* 选中态 (panel_select 模式) */
+.side-panel-card.sp-selected {
+  outline: 2px solid rgba(255, 193, 7, 0.7);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 24px rgba(255, 193, 7, 0.25),
+    0 4px 24px rgba(0, 0, 0, 0.4);
+  animation: spSelectPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes spSelectPulse {
+  0%, 100% { box-shadow: 0 0 16px rgba(255, 193, 7, 0.15), 0 4px 24px rgba(0, 0, 0, 0.4); }
+  50% { box-shadow: 0 0 32px rgba(255, 193, 7, 0.35), 0 4px 24px rgba(0, 0, 0, 0.4); }
+}
+
+/* 聚焦态 (panel_focus 模式) */
+.side-panel-card.sp-focused {
+  outline: 2px solid rgba(84, 160, 255, 0.6);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 24px rgba(84, 160, 255, 0.2),
+    0 4px 24px rgba(0, 0, 0, 0.4);
+}
+
+/* 暗淡态 (未选中) */
+.side-panel-card.sp-dimmed {
+  opacity: 0.35;
+  filter: brightness(0.5);
+}
+
+/* ---- 面板头部 ---- */
+.sp-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.sp-icon {
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.sp-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.95);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-type-badge {
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+/* ---- 面板内容 ---- */
+.sp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+  transition: transform 0.2s ease;
+}
+
+/* 🔥 特性一: 展开后内容可滚动区域 */
+.sp-body.sp-body-expanded {
+  max-height: 320px;
+  overflow: hidden;
+}
+
+.sp-primary {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.85);
+  line-height: 1.45;
+}
+
+.sp-secondary {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.5);
+  line-height: 1.4;
+}
+
+/* 进度条 */
+.sp-progress-bar {
+  position: relative;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.sp-progress-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #54a0ff, #5f27cd);
+  border-radius: 3px;
+  transition: width 0.5s ease;
+}
+
+.sp-progress-text {
+  position: absolute;
+  right: 4px;
+  top: -1px;
+  font-size: 7px;
+  color: rgba(255, 255, 255, 0.6);
+  font-weight: 600;
+}
+
+/* 标签 */
+.sp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.sp-tag {
+  font-size: 8px;
+  padding: 1px 5px;
+  border: 1px solid;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+/* 展开提示 */
+.sp-expand-hint {
+  text-align: center;
+  font-size: 8px;
+  color: rgba(255, 255, 255, 0.25);
+  margin-top: 4px;
+}
+
+/* ---- 展开后的详情 ---- */
+.sp-items {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 6px;
+}
+
+.sp-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  padding: 2px 0;
+}
+
+.sp-item-icon { font-size: 11px; flex-shrink: 0; }
+.sp-item-label {
+  color: rgba(255, 255, 255, 0.5);
+  flex: 1;
+}
+.sp-item-value {
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 500;
+  text-align: right;
+}
+
+.sp-item-highlight .sp-item-value {
+  color: #ff6b6b;
+  font-weight: 700;
+}
+
+/* 🔥 未展开时的 "还有X项" 提示 */
+.sp-more-hint {
+  font-size: 8px;
+  color: rgba(255, 255, 255, 0.3);
+  text-align: center;
+  padding: 2px 0;
+  font-style: italic;
+}
+
+/* 操作按钮 */
+.sp-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.sp-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(84, 160, 255, 0.12);
+  border: 1px solid rgba(84, 160, 255, 0.2);
+  border-radius: 8px;
+  padding: 4px 8px;
+  color: rgba(84, 160, 255, 0.9);
+  font-size: 9px;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.sp-action-btn:hover {
+  background: rgba(84, 160, 255, 0.25);
+  border-color: rgba(84, 160, 255, 0.4);
+}
+
+/* ============================================================
+ * 🔥 沉浸模式 (panel_immersive) - 面板居中放大
+ * ============================================================ */
+
+/* 沉浸模式暗背景遮罩 */
+.sp-immersive-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.30);
+  z-index: -1;
+  animation: immersiveFadeIn 0.35s ease forwards;
+}
+
+@keyframes immersiveFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 沉浸模式下容器居中 */
+.side-panel-overlay.sp-immersive-mode .side-panel-container {
+  position: fixed;
+  top: 50% !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translate(-50%, -50%) !important;
+  transform-origin: center center;
+  z-index: 100;
+  max-height: 85vh;
+}
+
+/* 🔥 沉浸模式下的面板卡片 - 居中+放大+无透视旋转 */
+.side-panel-card.sp-immersive {
+  transform: none !important;
+  max-width: 85vw !important;
+  min-width: 75vw;
+  background: rgba(12, 12, 28, 0.35);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(84, 160, 255, 0.15);
+  border-radius: 18px;
+  padding: 16px 18px;
+  box-shadow:
+    0 8px 48px rgba(0, 0, 0, 0.5),
+    0 0 40px rgba(84, 160, 255, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  animation: immersiveZoomIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes immersiveZoomIn {
+  from {
+    opacity: 0.5;
+    transform: scale(0.7) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* 沉浸模式下的头部 */
+.sp-immersive .sp-header {
+  margin-bottom: 10px;
+}
+
+.sp-immersive .sp-icon {
+  font-size: 24px;
+}
+
+.sp-immersive .sp-title {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.sp-immersive .sp-type-badge {
+  font-size: 16px;
+}
+
+/* 沉浸模式下的内容区域更大 */
+.sp-immersive .sp-body.sp-body-expanded {
+  max-height: 65vh;
+}
+
+.sp-immersive .sp-primary {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.sp-immersive .sp-secondary {
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.sp-immersive .sp-items {
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+}
+
+.sp-immersive .sp-item {
+  font-size: 13px;
+  padding: 6px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.sp-immersive .sp-item:last-child {
+  border-bottom: none;
+}
+
+.sp-immersive .sp-item-icon {
+  font-size: 16px;
+}
+
+.sp-immersive .sp-item-label {
+  font-size: 13px;
+}
+
+.sp-immersive .sp-item-value {
+  font-size: 13px;
+}
+
+.sp-immersive .sp-tags {
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.sp-immersive .sp-tag {
+  font-size: 10px;
+  padding: 2px 8px;
+}
+
+.sp-immersive .sp-actions {
+  margin-top: 12px;
+  gap: 8px;
+}
+
+.sp-immersive .sp-action-btn {
+  font-size: 12px;
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+
+/* 沉浸模式下的展开提示 */
+.sp-immersive .sp-expand-hint {
+  font-size: 11px;
+  margin-top: 8px;
+}
+
+/* 沉浸模式退出提示 */
+.sp-immersive::after {
+  content: '▼ 退出沉浸';
+  display: block;
+  text-align: center;
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.25);
+  margin-top: 8px;
+  letter-spacing: 0.5px;
+}

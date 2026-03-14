@@ -1,0 +1,711 @@
+/* ============================================================
+ * AR 面板通用样式 - 毛玻璃半透明设计
+ * 
+ * 设计原则 (from 计划书):
+ * - 半透明卡片悬浮在真实世界之上
+ * - 不打扰用户对现实世界的观察
+ * - 关键信息一眼可见
+ * ============================================================ */
+
+/* ---- 基础毛玻璃面板 ---- */
+.glass-panel {
+  background: rgba(15, 15, 30, 0.20);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 8px 10px;
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  /* 🔥 缩小面板尺寸 - AR眼镜视野中面板不能太大 */
+  min-width: 140px;
+  max-width: 220px;
+  box-shadow:
+    0 4px 20px rgba(0, 0, 0, 0.35),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  position: relative;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-panel:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 6px 32px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.glass-panel.expanded {
+  max-width: 260px;
+  min-width: 200px;
+  max-height: 55vh;
+  overflow-y: auto;
+  cursor: default;
+}
+
+/* 告警边框效果 */
+.glass-panel.alert-critical {
+  border-color: rgba(255, 71, 87, 0.5);
+  box-shadow:
+    0 8px 32px rgba(255, 71, 87, 0.2),
+    inset 0 0 0 1px rgba(255, 71, 87, 0.1);
+}
+
+.glass-panel.alert-warning {
+  border-color: rgba(255, 159, 67, 0.4);
+  box-shadow:
+    0 8px 32px rgba(255, 159, 67, 0.15),
+    inset 0 0 0 1px rgba(255, 159, 67, 0.08);
+}
+
+/* ---- 关闭按钮 ---- */
+.panel-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  color: rgba(255, 255, 255, 0.6);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 9px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  z-index: 2;
+}
+
+.panel-close:hover {
+  background: rgba(255, 71, 87, 0.3);
+  color: #fff;
+}
+
+/* ============================================================
+ * 设备面板 (Device Panel)
+ * ============================================================ */
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.device-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.device-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.device-name {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.device-status-dot {
+  font-size: 9px;
+}
+
+/* 快速指标条 */
+.metrics-bar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.8);
+  flex-wrap: wrap;
+}
+
+.quick-metric {
+  white-space: nowrap;
+}
+
+.quick-metric.highlight-danger {
+  color: #ff6b6b;
+  font-weight: 600;
+}
+
+.quick-metric-divider {
+  color: rgba(255, 255, 255, 0.3);
+  margin: 0 2px;
+}
+
+/* 告警区域 */
+.alerts-section {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.alert-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 10px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.alert-critical {
+  background: rgba(255, 71, 87, 0.15);
+  color: #ff6b6b;
+}
+
+.alert-warning {
+  background: rgba(255, 159, 67, 0.15);
+  color: #ffa64d;
+}
+
+.alert-icon {
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.alert-text {
+  line-height: 1.4;
+}
+
+/* 展开提示 */
+.expand-hint {
+  text-align: center;
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.3);
+  margin-top: 3px;
+}
+
+/* 详细指标 */
+.metrics-detail {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  padding: 2px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.metric-label {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.metric-value {
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* Agent 建议 */
+.suggestions-section {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.suggestions-title {
+  font-size: 10px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.suggestion-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  margin-bottom: 3px;
+  cursor: pointer;
+  transition: background 0.2s;
+  font-size: 10px;
+}
+
+.suggestion-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.suggestion-icon {
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.suggestion-text {
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* ============================================================
+ * 空间留言面板 (Spatial Message Panel)
+ * ============================================================ */
+
+.spatial-panel {
+  min-width: 140px;
+}
+
+.spatial-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.spatial-icon {
+  font-size: 18px;
+  animation: float 3s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+.spatial-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.spatial-count {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.spatial-latest {
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.spatial-preview {
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+.preview-text {
+  color: rgba(255, 255, 255, 0.7);
+  font-style: italic;
+}
+
+.preview-author {
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 12px;
+  margin-left: 4px;
+}
+
+/* 留言列表 */
+.spatial-expanded {
+  margin-top: 12px;
+}
+
+.messages-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 50vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.messages-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.messages-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 2px;
+}
+
+/* 单条留言卡片 */
+.message-card {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  padding: 10px 12px;
+  border-left: 3px solid;
+  position: relative;
+}
+
+.pin-badge {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.6);
+  margin-bottom: 4px;
+  display: block;
+}
+
+.message-content {
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.9);
+  margin-bottom: 6px;
+}
+
+.message-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.message-author {
+  font-weight: 500;
+}
+
+.message-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.action-btn {
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: all 0.2s;
+}
+
+.action-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* 回复列表 */
+.replies-list {
+  margin-top: 8px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.reply-item {
+  font-size: 12px;
+}
+
+.reply-content {
+  color: rgba(255, 255, 255, 0.75);
+  line-height: 1.4;
+}
+
+.reply-meta {
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 10px;
+  display: block;
+  margin-top: 2px;
+}
+
+/* 回复输入 */
+.reply-compose {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.reply-input {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #fff;
+  outline: none;
+}
+
+.reply-input:focus {
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.reply-submit {
+  background: rgba(84, 160, 255, 0.3);
+  border: none;
+  color: #54a0ff;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* 写留言 */
+.compose-btn {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  padding: 12px;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 14px;
+  cursor: pointer;
+  margin-top: 10px;
+  transition: all 0.2s;
+}
+
+.compose-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.compose-area {
+  margin-top: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.compose-input {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 14px;
+  color: #fff;
+  resize: none;
+  outline: none;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.compose-input:focus {
+  border-color: rgba(84, 160, 255, 0.5);
+}
+
+.compose-input::placeholder {
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.compose-options {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.author-input {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #fff;
+  outline: none;
+}
+
+.author-input:disabled {
+  opacity: 0.3;
+}
+
+.anon-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.anon-toggle input {
+  accent-color: #54a0ff;
+}
+
+.compose-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.cancel-btn {
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: rgba(255, 255, 255, 0.6);
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.submit-btn {
+  background: linear-gradient(135deg, #54a0ff, #5f27cd);
+  border: none;
+  color: #fff;
+  padding: 6px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.submit-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.collapse-btn {
+  width: 100%;
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 12px;
+  padding: 8px;
+  cursor: pointer;
+  margin-top: 8px;
+}
+
+.collapse-btn:hover {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* ============================================================
+ * AI 分析相关样式
+ * ============================================================ */
+
+/* AI 氛围摘要条 */
+.ai-summary-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  background: linear-gradient(135deg, rgba(84, 160, 255, 0.12), rgba(95, 39, 205, 0.12));
+  border-radius: 10px;
+  border: 1px solid rgba(84, 160, 255, 0.2);
+}
+
+.ai-badge {
+  font-size: 10px;
+  background: linear-gradient(135deg, #54a0ff, #5f27cd);
+  color: #fff;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ai-atmosphere {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+  line-height: 1.3;
+}
+
+/* AI 点评区 */
+.ai-comment-section {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  background: linear-gradient(135deg, rgba(84, 160, 255, 0.08), rgba(95, 39, 205, 0.08));
+  border-radius: 12px;
+  border: 1px solid rgba(84, 160, 255, 0.15);
+  margin-bottom: 10px;
+}
+
+.ai-comment-icon {
+  font-size: 18px;
+  flex-shrink: 0;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+.ai-comment-text {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.85);
+  line-height: 1.5;
+  font-style: italic;
+}
+
+/* AI 推荐留言高亮 */
+.message-card.ai-recommended {
+  background: rgba(84, 160, 255, 0.08);
+  border: 1px solid rgba(84, 160, 255, 0.15);
+}
+
+.ai-rec-badge {
+  font-size: 10px;
+  color: #54a0ff;
+  margin-bottom: 4px;
+  display: block;
+  font-weight: 600;
+}
+
+/* ============================================================
+ * 通知面板 (Notification Panel) - Agent 主动推送
+ * ============================================================ */
+
+.notification-panel {
+  min-width: 140px;
+  max-width: 200px;
+  background: linear-gradient(135deg, rgba(15, 15, 30, 0.40), rgba(84, 160, 255, 0.06));
+  border-color: rgba(84, 160, 255, 0.25);
+  animation: notifPulse 3s ease-in-out infinite;
+}
+
+@keyframes notifPulse {
+  0%, 100% { box-shadow: 0 8px 32px rgba(84, 160, 255, 0.15); }
+  50% { box-shadow: 0 8px 40px rgba(84, 160, 255, 0.3); }
+}
+
+.notification-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.notification-icon {
+  font-size: 18px;
+  animation: notifBounce 1s ease-in-out;
+}
+
+@keyframes notifBounce {
+  0% { transform: scale(0.5); opacity: 0; }
+  50% { transform: scale(1.2); }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.notification-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.notification-body {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.8);
+  line-height: 1.4;
+}
+
+.notification-dismiss-hint {
+  text-align: center;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.3);
+  margin-top: 8px;
+}

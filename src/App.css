@@ -1,0 +1,56 @@
+/* 全局重置 */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0a0a14;
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior: none;
+}
+
+/* 横屏布局: 导航在左侧 */
+.app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: row;
+  position: relative;
+}
+
+.app-content {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+  /* 为左侧导航留出空间 */
+  margin-left: 56px;
+}
+
+/* 隐藏滚动条但允许滚动 */
+.app-content::-webkit-scrollbar {
+  display: none;
+}
+
+/* 全局选择高亮 */
+::selection {
+  background: rgba(84, 160, 255, 0.3);
+}
+
+/* 防止在移动端的文本选择 */
+.no-select {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 移动端tap高亮 */
+button, a {
+  -webkit-tap-highlight-color: transparent;
+}

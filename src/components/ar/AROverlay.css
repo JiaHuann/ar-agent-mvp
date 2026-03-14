@@ -1,0 +1,74 @@
+.ar-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  overflow: hidden;
+}
+
+.ar-panel-wrapper {
+  pointer-events: auto;
+  will-change: transform, opacity;
+  border-radius: 18px;
+  transition: box-shadow 0.3s, outline 0.3s;
+}
+
+/* 面板聚焦高亮 */
+.ar-panel-wrapper.panel-focused {
+  outline: 2px solid rgba(84, 160, 255, 0.6);
+  outline-offset: 4px;
+  box-shadow: 0 0 24px rgba(84, 160, 255, 0.25);
+}
+
+/* 多面板选择模式 - 选中的面板 */
+.ar-panel-wrapper.panel-selected {
+  outline: 2px solid rgba(255, 193, 7, 0.7);
+  outline-offset: 4px;
+  box-shadow: 0 0 30px rgba(255, 193, 7, 0.3);
+  animation: selectPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes selectPulse {
+  0%, 100% { box-shadow: 0 0 20px rgba(255, 193, 7, 0.2); }
+  50% { box-shadow: 0 0 36px rgba(255, 193, 7, 0.45); }
+}
+
+/* 多面板选择模式 - 未选中的面板变暗 */
+.ar-panel-wrapper.panel-dimmed {
+  opacity: 0.4;
+  filter: brightness(0.6);
+  transition: opacity 0.2s, filter 0.2s;
+}
+
+/* 面板进入动画 */
+.panel-enter {
+  animation: panelEnter 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes panelEnter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.8);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+/* 面板退出动画 */
+.panel-exit {
+  animation: panelExit 0.3s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes panelExit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.9);
+    filter: blur(4px);
+  }
+}

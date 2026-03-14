@@ -1,0 +1,208 @@
+/* Information Flow Panel - slide-out sidebar */
+.infoflow-toggle {
+  position: fixed;
+  top: 50%;
+  left: 56px;
+  transform: translateY(-50%);
+  z-index: 90;
+  background: rgba(15, 15, 30, 0.85);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: none;
+  border-radius: 0 12px 12px 0;
+  padding: 12px 6px;
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  writing-mode: vertical-rl;
+}
+
+.infoflow-toggle.open {
+  left: 316px;
+}
+
+.toggle-icon {
+  font-size: 14px;
+  writing-mode: horizontal-tb;
+}
+
+.toggle-label {
+  font-size: 11px;
+  letter-spacing: 2px;
+  font-weight: 600;
+}
+
+.infoflow-panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 56px;
+  width: 260px;
+  background: rgba(10, 10, 20, 0.55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  z-index: 85;
+  transform: translateX(-100%);
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+}
+
+.infoflow-panel.open {
+  transform: translateX(0);
+}
+
+.infoflow-scroll {
+  height: 100%;
+  overflow-y: auto;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.infoflow-scroll::-webkit-scrollbar {
+  width: 3px;
+}
+.infoflow-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+}
+
+/* Flow sections */
+.flow-section {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.flow-section.agent-section {
+  background: linear-gradient(135deg, rgba(95, 39, 205, 0.1), rgba(84, 160, 255, 0.08));
+  border-color: rgba(95, 39, 205, 0.2);
+}
+
+.flow-section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.flow-icon {
+  font-size: 16px;
+}
+
+.flow-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.8);
+  letter-spacing: 0.5px;
+}
+
+.flow-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flow-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.flow-item.dim {
+  opacity: 0.5;
+}
+
+.flow-item.agent-reasoning {
+  background: rgba(95, 39, 205, 0.12);
+  border: 1px solid rgba(95, 39, 205, 0.15);
+}
+
+.item-label {
+  color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-right: 8px;
+}
+
+.item-value {
+  color: rgba(255, 255, 255, 0.85);
+  text-align: right;
+  word-break: break-all;
+  line-height: 1.4;
+}
+
+.flow-subitem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.subitem-name {
+  color: rgba(255, 255, 255, 0.7);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60%;
+}
+
+.subitem-status {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.subitem-status.online {
+  color: rgba(46, 204, 113, 0.8);
+}
+
+.subitem-status.offline {
+  color: rgba(255, 71, 87, 0.8);
+}
+
+.flow-arrow {
+  text-align: center;
+  color: rgba(255, 255, 255, 0.2);
+  font-size: 14px;
+  padding: 2px 0;
+}
+
+/* 用户信息子分区 */
+.flow-subsection {
+  margin-top: 6px;
+  padding: 6px;
+  background: rgba(255, 255, 255, 0.02);
+  border-radius: 8px;
+  border-left: 2px solid rgba(255, 255, 255, 0.08);
+}
+
+.flow-subsection-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.55);
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+  padding-left: 2px;
+}
+
+/* 记忆系统区块 */
+.flow-section.memory-section {
+  background: linear-gradient(135deg, rgba(46, 204, 113, 0.08), rgba(84, 160, 255, 0.06));
+  border-color: rgba(46, 204, 113, 0.15);
+}
