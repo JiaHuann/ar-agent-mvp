@@ -105,16 +105,45 @@ const SidePanelCard: React.FC<{
   // 🔥 空间悬停：用 rAF 每帧更新 transform
   const cardRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number>(0);
+  // 悬停激活时记录面板的初始屏幕位置（用于 fixed 定位的基准）
+  const anchorScreenPosRef = useRef<{ left: number; top: number } | null>(null);
 
   const updateHoverTransform = useCallback(() => {
     if (!cardRef.current) return;
-    const offsetY = index * 12;
 
     if (spatialHoverEnabled && panel.spatialAnchor) {
       const offset = getOffset(panel.spatialAnchor);
-      cardRef.current.style.transform = `translate(${offset.x}px, ${offsetY + offset.y}px)`;
+
+      // 第一次进入悬停：记录当前 getBoundingClientRect 作为基准位置
+      if (!anchorScreenPosRef.current) {
+        const rect = cardRef.current.getBoundingClientRect();
+        anchorScreenPosRef.current = { left: rect.left, top: rect.top };
+        // 切换为 fixed 定位，脱离容器约束
+        cardRef.current.style.position = 'fixed';
+        cardRef.current.style.left = `${rect.left}px`;
+        cardRef.current.style.top = `${rect.top}px`;
+        cardRef.current.style.margin = '0';
+        cardRef.current.style.zIndex = '200';
+      }
+
+      // 基于锚点位置 + 传感器偏移更新位置
+      const base = anchorScreenPosRef.current;
+      cardRef.current.style.transform = `translate(${offset.x}px, ${offset.y}px)`;
+      cardRef.current.style.left = `${base.left}px`;
+      cardRef.current.style.top = `${base.top}px`;
     } else {
-      cardRef.current.style.transform = `translateY(${offsetY}px)`;
+      // 悬停关闭：恢复 static 流式布局
+      if (anchorScreenPosRef.current) {
+        anchorScreenPosRef.current = null;
+        cardRef.current.style.position = '';
+        cardRef.current.style.left = '';
+        cardRef.current.style.top = '';
+        cardRef.current.style.margin = '';
+        cardRef.current.style.zIndex = '';
+        cardRef.current.style.transform = `translateY(${index * 12}px)`;
+      } else {
+        cardRef.current.style.transform = `translateY(${index * 12}px)`;
+      }
     }
 
     rafRef.current = requestAnimationFrame(updateHoverTransform);

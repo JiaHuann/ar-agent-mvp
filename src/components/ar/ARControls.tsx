@@ -178,21 +178,16 @@ export const ARControls: React.FC = () => {
 
           {/* 中间状态显示 */}
           <div className="controls-center">
-            {(interactionMode === 'panel_focus' || interactionMode === 'panel_select') && focusedPanelId && (
-              <FocusedPanelInfo panelId={focusedPanelId} />
-            )}
-            {/* 🔥 中间键：空间悬停开关 */}
-            {interactionMode !== 'panel_focus' && interactionMode !== 'panel_select' && (
-              <button
-                className={`control-btn hover-btn ${spatialHoverEnabled ? 'hover-active' : ''}`}
-                onClick={toggleSpatialHover}
-                title={spatialHoverEnabled ? '关闭空间悬停' : '开启空间悬停'}
-              >
-                <span className="btn-icon">⊙</span>
-                <span className="btn-label">{spatialHoverEnabled ? '悬停中' : '悬停'}</span>
-                <span className="btn-key">H</span>
-              </button>
-            )}
+            {/* 🔥 中间键：空间悬停开关 - 始终显示 */}
+            <button
+              className={`control-btn hover-btn ${spatialHoverEnabled ? 'hover-active' : ''}`}
+              onClick={toggleSpatialHover}
+              title={spatialHoverEnabled ? '关闭空间悬停' : '开启空间悬停'}
+            >
+              <span className="btn-icon">⊙</span>
+              <span className="btn-label">{spatialHoverEnabled ? '悬停中' : '悬停'}</span>
+              <span className="btn-key">H</span>
+            </button>
           </div>
 
           <button
@@ -221,28 +216,6 @@ export const ARControls: React.FC = () => {
           <span className="btn-key">D</span>
         </button>
       </div>
-    </div>
-  );
-};
-
-/** 聚焦面板的简要信息 */
-const FocusedPanelInfo: React.FC<{ panelId: string }> = ({ panelId }) => {
-  const panel = useAppStore((s) => s.activePanels.find((p) => p.id === panelId));
-  const activePanels = useAppStore((s) => s.activePanels);
-  const interactionMode = useAppStore((s) => s.interactionMode);
-  if (!panel) return null;
-
-  const contentPanels = activePanels.filter(p => p.type !== 'notification');
-  const currentIdx = contentPanels.findIndex(p => p.id === panelId);
-  const icon = panel.type === 'device' ? '🏠' : panel.type === 'spatial_message' ? '💬' : '🔔';
-  const status = interactionMode === 'panel_select'
-    ? `${currentIdx + 1}/${contentPanels.length}`
-    : panel.expanded ? '已展开' : '预览中';
-
-  return (
-    <div className="focused-info">
-      <span className="focused-icon">{icon}</span>
-      <span className="focused-status">{status}</span>
     </div>
   );
 };

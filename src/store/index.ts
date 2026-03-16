@@ -202,25 +202,35 @@ function _getDockAppDefaultContent(appId: string): Array<{ icon: string; title: 
 
 /** 🔥 执行 Dock App 选项动作 */
 function _executeDockAppAction(
-  _appId: string,
+  appId: string,
   option: { icon: string; title: string; subtitle: string },
   _optionIdx: number,
-  _get: () => AppStore,
-  set: (partial: Partial<AppStore> | ((state: any) => Partial<AppStore>)) => void,
+  get: () => AppStore,
+  _set: (partial: Partial<AppStore> | ((state: any) => Partial<AppStore>)) => void,
 ): void {
-  // 确认选项后，通过底部推送消息条展示内容，不触发 AI 对话
-  const text = `${option.icon} ${option.title}${option.subtitle ? ' · ' + option.subtitle : ''}`;
-  set({ agentMessage: { text, timestamp: Date.now() } } as any);
-  // 5 秒后自动清除推送消息
-  setTimeout(() => {
-    set((s: any) => {
-      // 只清除本次推送的消息（避免覆盖后续新消息）
-      if (s.agentMessage && s.agentMessage.text === text) {
-        return { agentMessage: null };
-      }
-      return {};
-    });
-  }, 5000);
+  // 确认选项后，弹出侧边面板展示 App 内容（真正"打开 App"）
+  const panelId = `dock-app-${appId}`;
+  const sideMap: Record<string, 'left' | 'right'> = {
+    social: 'left',
+    schedule: 'right',
+    me: 'right',
+  };
+  const side = sideMap[appId] ?? 'left';
+
+  get().showSidePanel({
+    type: 'side_panel',
+    panelId,
+    side,
+    contentType: appId === 'schedule' ? 'schedule' : 'info_card',
+    title: option.title,
+    icon: option.icon,
+    content: {
+      primary: option.title,
+      secondary: option.subtitle || undefined,
+    },
+    expandable: true,
+    autoCloseMs: 0,
+  } as any);
 }
 
 // 创建 Agent 并注册 AI 回调
