@@ -21,7 +21,6 @@ import type {
   ReActResult,
   ToolCall,
   ToolContext,
-  ToolResult,
   OpenAIFunctionDef,
 } from './types';
 import { ToolRegistry } from './tool-registry';

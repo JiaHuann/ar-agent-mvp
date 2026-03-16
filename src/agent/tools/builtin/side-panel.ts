@@ -1,7 +1,8 @@
-import type { ToolDefinition, ToolResult, ToolContext } from '../types';
+import type { Tool, ToolResult, ToolContext } from '../types';
 
-export const SidePanelShowTool: ToolDefinition = {
+export const SidePanelShowTool: Tool = {
   name: 'side_panel_show',
+  category: 'system',
   description: '在用户视野左/右侧弹出透视面板卡片，展示额外信息、建议、设备详情、日程摘要等。面板以3D透视效果从侧边滑入。',
   parameters: {
     type: 'object',
@@ -12,8 +13,8 @@ export const SidePanelShowTool: ToolDefinition = {
       content_type: { type: 'string', enum: ['info_card','device_detail','schedule','memory','suggestion','custom'], description: '内容类型' },
       primary_text: { type: 'string', description: '主要内容文本' },
       secondary_text: { type: 'string', description: '次要说明文本' },
-      items: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' }, icon: { type: 'string' }, highlight: { type: 'boolean' } }, required: ['label','value'] }, description: '键值对数据列表' },
-      tags: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, color: { type: 'string' } }, required: ['text','color'] }, description: '标签列表' },
+      items: { type: 'array', items: { type: 'object' } as any, description: '键值对数据列表' },
+      tags: { type: 'array', items: { type: 'object' } as any, description: '标签列表' },
       progress: { type: 'number', description: '进度条(0-100)' },
       auto_close_seconds: { type: 'number', description: '自动关闭秒数(0=不自动关闭)' },
     },

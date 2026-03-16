@@ -41,15 +41,7 @@ export const DockControlTool: Tool = {
       content_items: {
         type: 'array',
         description: 'update_content 时必填：App 卡片的新内容列表（3-5项），每项有 icon、title、subtitle',
-        items: {
-          type: 'object',
-          properties: {
-            icon: { type: 'string', description: '图标emoji' },
-            title: { type: 'string', description: '标题(≤15字)' },
-            subtitle: { type: 'string', description: '副标题说明(≤30字)' },
-          },
-          required: ['icon', 'title', 'subtitle'],
-        },
+        items: { type: 'object' } as any,
       },
     },
     required: ['action'],

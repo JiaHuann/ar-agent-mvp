@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { useAppStore } from '../store';
-import type { InteractionSettings } from '../store';
 import { getApiConfig, updateTextApiConfig, updateVisionApiConfig, resetApiConfig, type ApiConfig } from '../agent/api-config';
 import './Settings.css';
 
@@ -144,8 +143,8 @@ export const Settings: React.FC = () => {
   const [apiCfg, setApiCfg] = useState<ApiConfig>(getApiConfig());
   const [apiDirty, setApiDirty] = useState(false);
 
-  // 实时刷新 debug 数据
-  const [tick, setTick] = useState(0);
+  // 实时刷新 debug 数据（_tick 仅用于触发 re-render）
+  const [, setTick] = useState(0);
   useEffect(() => {
     if (tab !== 'debug') return;
     const timer = setInterval(() => setTick(t => t + 1), 3000);
@@ -212,7 +211,6 @@ export const Settings: React.FC = () => {
   // Debug 数据采集
   const contextEngine = agent.getContextEngine();
   const memorySystem = contextEngine.getMemorySystem();
-  const userInfoService = contextEngine.getUserInfoService();
   const physCtx = contextEngine.getPhysicalContext();
   const userCtx = contextEngine.getUserContext();
   const toolRegistry = agent.getToolRegistry();

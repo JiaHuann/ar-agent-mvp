@@ -262,7 +262,7 @@ export class SkillManager {
     if (templateMatch) {
       const card: DynamicKnowledgeCard = {
         title: templateMatch.title,
-        layers: templateMatch.layers,
+        layers: templateMatch.layers.map(l => ({ ...l, icon: l.icon || '📌' })),
         tags: templateMatch.tags,
         subject: templateMatch.sceneMatch.split(',')[0],
       };
@@ -372,7 +372,7 @@ ${interestsHint}
       description: `[Skill:${skill.name}] ${toolDef.description}`,
       category: toolDef.category as any,
       requiresConfirmation: false,
-      parameters: toolDef.parameters,
+      parameters: toolDef.parameters as any,
       execute: async (params: Record<string, any>, _context: ToolContext): Promise<ToolResult> => {
         if (toolDef.executeType === 'mock' && toolDef.mockResponse) {
           return {

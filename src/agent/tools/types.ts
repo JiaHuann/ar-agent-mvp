@@ -72,7 +72,7 @@ export interface ToolResult {
  * Tool 副作用 - 触发 UI 变化
  */
 export interface ToolSideEffect {
-  type: 'notification' | 'panel_update' | 'device_control' | 'memory_update' | 'schedule_update' | 'mode_switch';
+  type: 'notification' | 'panel_update' | 'device_control' | 'memory_update' | 'schedule_update' | 'mode_switch' | 'side_panel' | 'user_activity_update' | 'user_intent_update';
   payload: any;
 }
 

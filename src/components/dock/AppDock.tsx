@@ -108,7 +108,7 @@ export const AppDock: React.FC = () => {
       <div className={`app-dock ${dockVisible ? 'dock-visible' : 'dock-hidden'}`}>
         {/* 所有 App 水平排列 */}
         <div className="dock-apps-row">
-          {DOCK_APPS.map((app, index) => (
+          {DOCK_APPS.map((app) => (
             <DockIcon
               key={app.id}
               app={app}

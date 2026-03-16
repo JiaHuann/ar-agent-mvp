@@ -5,6 +5,7 @@ import { SkillManager } from './skill-manager';
 import type { AIUpdateCallback } from './decision-engine';
 import { agentReasoning as callAgentReasoning, analyzeEnvironmentVision } from './ai-service';
 import type { VisionAnalysisResult } from './ai-service';
+import { EventBus, EVENTS } from '../events/event-bus';
 import {
   ToolRegistry,
   ToolExecutor,
@@ -270,12 +271,11 @@ export class ARClaw {
    */
   private async autoUpdateInfoFlow(
     userInput: string,
-    agentReply: string,
+    _agentReply: string,
     _chatHistory?: Array<{ role: 'user' | 'agent'; text: string }>
   ): Promise<void> {
     try {
       const context = this.getToolContext();
-      const currentActivity = context.userContext.currentActivity?.description || '未知';
       const currentEmotion = context.userContext.emotionHint?.primary || 'neutral';
       
       // 🔥 用简单的规则 + 关键词提取来更新信息流（不额外调 LLM，节省 token）
@@ -484,14 +484,10 @@ export class ARClaw {
 
       case 'mode_switch': {
         console.log('[ARClaw] 🔄 Agent 模式切换副作用:', sideEffect.payload);
-        try {
-          const { useAppStore } = require('../store');
-          const targetMode = sideEffect.payload?.mode;
-          if (targetMode === 'normal' || targetMode === 'silent' || targetMode === 'interest') {
-            useAppStore.getState().setAgentMode(targetMode);
-          }
-        } catch (e) {
-          console.warn('[ARClaw] 模式切换失败:', e);
+        const targetMode = sideEffect.payload?.mode;
+        if (targetMode === 'normal' || targetMode === 'silent' || targetMode === 'interest') {
+          // 🔥 通过 EventBus 解耦，不直接 import Store
+          EventBus.emit(EVENTS.AGENT_MODE_SWITCH, { mode: targetMode });
         }
         break;
       }
@@ -928,18 +924,24 @@ export class ARClaw {
       // 稍延迟推送面板（让通知先展示）
       setTimeout(() => {
         this.onSidePanel?.({
+          type: 'side_panel',
+          panelId: `interest_${card.subject.slice(0, 20).replace(/\s+/g, '_')}_${now}`,
           side: 'right',
+          contentType: 'info_card',
           title: card.title,
           icon: '🔭',
-          type: 'knowledge',
-          primary: firstLayer?.content || '',
-          secondary: card.tags.map(t => `#${t}`).join(' '),
-          items,
-          actions: [
-            { label: '📖 深入了解', actionId: 'deep_dive' },
-            { label: '💾 收藏', actionId: 'bookmark' },
-          ],
-          tags: card.tags.map(t => ({ text: t, color: 'rgba(84,160,255,0.8)' })),
+          content: {
+            primary: firstLayer?.content || '',
+            secondary: card.tags.map(t => `#${t}`).join(' '),
+            items,
+            tags: card.tags.map(t => ({ text: t, color: 'rgba(84,160,255,0.8)' })),
+            actions: [
+              { id: 'deep_dive', text: '📖 深入了解', icon: '📖' },
+              { id: 'bookmark', text: '💾 收藏', icon: '💾' },
+            ],
+          },
+          expandable: true,
+          autoCloseMs: 60_000,
         });
       }, 2000);
     }
@@ -1096,16 +1098,11 @@ export class ARClaw {
     if (now - this.lastProactivePushTime < this.PROACTIVE_INTERVAL) return;
     this.lastProactivePushTime = now;
 
-    // 🔥 静默模式: 跳过所有主动推送（用户通过 Dock 的 mode App 切换）
-    try {
-      const { useAppStore } = await import('../store');
-      const agentMode = useAppStore.getState().agentMode;
-      if (agentMode === 'silent') {
-        console.log('[ARClaw] 🔇 静默模式: 跳过主动推送');
-        return;
-      }
-    } catch {
-      // store 未初始化时继续正常推送
+    // 🔥 静默模式: 跳过所有主动推送（通过 _agentModeGetter 查询，避免 import Store）
+    const currentAgentMode = this._agentModeGetter?.();
+    if (currentAgentMode === 'silent') {
+      console.log('[ARClaw] 🔇 静默模式: 跳过主动推送');
+      return;
     }
 
     const physCtx = this.contextEngine.getPhysicalContext();
@@ -1313,17 +1310,13 @@ export class ARClaw {
   ): void {
     if (!this.onSidePanel) return;
 
-    // 🔥 静默模式: 不主动弹出侧边面板
-    try {
-      const { useAppStore } = require('../store');
-      const agentMode = useAppStore.getState().agentMode;
-      if (agentMode === 'silent') return;
-    } catch { /* ignore */ }
+    // 🔥 静默模式: 不主动弹出侧边面板（通过 _agentModeGetter 查询，避免 import Store）
+    const currentAgentMode = this._agentModeGetter?.();
+    if (currentAgentMode === 'silent') return;
 
     // --- 8a: 多设备检测 → 左侧弹出设备概览 ---
     // 🔥 缺陷一修复: 使用固定panelId + 内容哈希去重，避免重复弹出相似内容
     if (devices.length >= 2) {
-      const sortedIds = devices.map(d => d.id).sort().join('_');
       const spId = `sp_devices_overview`; // 固定ID，同一时刻只存在一个设备概览面板
       const contentHash = devices.map(d => `${d.id}:${d.status.online}`).sort().join('|');
       const hashKey = `${spId}_${contentHash}`;
@@ -1518,15 +1511,6 @@ export class ARClaw {
     return icons[type] || '📱';
   }
 
-
-  private _getProbeQuestion(kCount: number): string | null {
-    const hour = new Date().getHours();
-    const qs: string[] = [];
-    if (kCount < 3) { qs.push('你平时喜欢什么活动?'); qs.push('你一般几点上班?'); }
-    else if (kCount < 8) { qs.push('你常去的地方有哪些?'); if (hour>=18) qs.push('下班后一般做什么?'); }
-    else { qs.push('最近有什么想完成的目标?'); }
-    return qs.length>0 ? qs[Math.floor(Math.random()*qs.length)] : null;
-  }
 
   // ---- Private ----
 

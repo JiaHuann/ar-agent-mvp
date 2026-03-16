@@ -20,7 +20,6 @@ export const CameraView: React.FC = () => {
   const agentMessage = useAppStore((s) => s.agentMessage);
   const agentChatHistory = useAppStore((s) => s.agentChatHistory);
   const sendMessageToAgent = useAppStore((s) => s.sendMessageToAgent);
-  const dismissAgentMessage = useAppStore((s) => s.dismissAgentMessage);
   const toggleSidePanelsVisible = useAppStore((s) => s.toggleSidePanelsVisible);
   const toggleDock = useAppStore((s) => s.toggleDock);
   const interactionMode = useAppStore((s) => s.interactionMode);

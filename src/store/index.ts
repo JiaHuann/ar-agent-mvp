@@ -4,35 +4,17 @@ import { ARClaw } from '../agent';
 import { v4 as uuid } from 'uuid';
 import { parseQRProtocol, getPhysicalSize } from '../utils/qr-protocol';
 import { calculatePose, calculatePanelScale } from '../utils/pose-calculator';
+import { EventBus, EVENTS } from '../events/event-bus';
+import type { InteractionMode, InteractionSettings } from './interactionSlice';
+import { DEFAULT_INTERACTION_SETTINGS } from './interactionSlice';
 
-/**
- * 交互模式
- * - idle: 待机状态，没有面板或有面板但未聚焦
- * - panel_select: 多面板选择状态，左右键在面板间切换高亮
- * - panel_focus: 面板聚焦状态，用户注意力在某个面板上（已展开）
- * - panel_immersive: 🔥 面板沉浸模式，面板居中放大，展示更多详情（长按▲进入）
- * - dock_browse: Dock 浏览模式，左右键在 Dock App 间切换高亮
- */
-export type InteractionMode = 'idle' | 'panel_select' | 'panel_focus' | 'panel_immersive' | 'dock_browse';
-
-/** 🔥 交互设置 - 用户可在 Settings 页面配置 */
-export interface InteractionSettings {
-  /** 长按▼ toggle Agent面板的时间阈值(ms) */
-  longPressDurationMs: number;
-  /** 非idle模式下Agent推送是否静默 */
-  silentPushInNonIdle: boolean;
-  /** 退出Dock/选择模式后是否自动弹出静默推送 */
-  resumePushAfterExit: boolean;
-  /** Dock浏览时是否隐藏推送弹窗 */
-  hidePushInDockBrowse: boolean;
-}
-
-export const DEFAULT_INTERACTION_SETTINGS: InteractionSettings = {
-  longPressDurationMs: 1000,
-  silentPushInNonIdle: true,
-  resumePushAfterExit: true,
-  hidePushInDockBrowse: true,
-};
+// ============================================================
+// 🗂️ Slice 类型重新导出（拆分后的 4 个 Slice）
+// ============================================================
+export type { InteractionMode, InteractionSettings } from './interactionSlice';
+export { DEFAULT_INTERACTION_SETTINGS } from './interactionSlice';
+export type { AgentMode } from './dockSlice';
+export { DOCK_APP_IDS } from './dockSlice';
 
 interface AppStore {
   // 状态
@@ -180,8 +162,8 @@ interface AppStore {
   exitDockBrowse: () => void;
 }
 
-// 🔥 Dock App 列表（Store 和 AppDock 组件共用）
-export const DOCK_APP_IDS = ['social', 'schedule', 'mode', 'me'] as const;
+// 🔥 Dock App 列表（从 dockSlice 导出，此处保留内部引用）
+const DOCK_APP_IDS_INTERNAL = ['social', 'schedule', 'mode', 'me'] as const;
 
 /** 🔥 获取 Dock App 默认选项数量（用于左右键导航） */
 function _getDockAppOptionCount(appId: string): number {
@@ -213,45 +195,69 @@ function _executeDockAppAction(
   appId: string,
   option: { icon: string; title: string; subtitle: string },
   _optionIdx: number,
-  get: () => AppStore,
+  _get: () => AppStore,
   set: (partial: Partial<AppStore> | ((state: any) => Partial<AppStore>)) => void,
 ): void {
-  switch (appId) {
-    case 'social':
-      // 打开聊天 - 弹出 Agent 对话面板
-      set({ agentChatExpanded: true } as any);
-      break;
-    case 'schedule':
-      // 查看日程 - 告诉 Agent 显示日程
-      setTimeout(() => {
-        get().sendMessageToAgent('显示我的日程');
-      }, 200);
-      break;
-    case 'me':
-      // 个人中心 - 切到设置页
-      set({ currentView: 'settings' } as any);
-      break;
-  }
+  // 确认选项后，通过底部推送消息条展示内容，不触发 AI 对话
+  const text = `${option.icon} ${option.title}${option.subtitle ? ' · ' + option.subtitle : ''}`;
+  set({ agentMessage: { text, timestamp: Date.now() } } as any);
+  // 5 秒后自动清除推送消息
+  setTimeout(() => {
+    set((s: any) => {
+      // 只清除本次推送的消息（避免覆盖后续新消息）
+      if (s.agentMessage && s.agentMessage.text === text) {
+        return { agentMessage: null };
+      }
+      return {};
+    });
+  }, 5000);
 }
 
 // 创建 Agent 并注册 AI 回调
 const agent = new ARClaw();
 
+// ============================================================
+// 🔥 EventBus 解耦：Agent → EventBus → Store
+// Agent 通过 EventBus 发布事件，Store 通过 EventBus 订阅
+// 避免 Agent 直接 import Store，消除循环依赖
+// ============================================================
+
 // 🔭 注册 Agent 模式查询回调（兴趣模式需要）
 // 延迟注册，等 store 创建完成后执行
 let _agentModeGetterRegistered = false;
 
+// 🔥 Agent → EventBus: AI 更新事件
+agent.onAIUpdate((reason: string) => {
+  EventBus.emit(EVENTS.AGENT_AI_UPDATE, reason);
+});
+
+// 🔥 Agent → EventBus: 侧边面板事件
+agent.onSidePanelShow((payload) => {
+  EventBus.emit(EVENTS.AGENT_SIDE_PANEL, payload);
+});
+
+// 🔥 Agent → EventBus: Dock 控制事件
+agent.onDockControlAction((payload) => {
+  EventBus.emit(EVENTS.AGENT_DOCK_CONTROL, payload);
+});
+
+// 🔥 Agent → EventBus: 主动推送事件
+agent.onProactivePushNotification((notification) => {
+  EventBus.emit(EVENTS.AGENT_PUSH, notification);
+});
+
 export const useAppStore = create<AppStore>((set, get) => {
-  // 🔭 注册 Agent 模式查询回调
+  // 🔭 注册 Agent 模式查询回调（通过 EventBus 解耦）
   if (!_agentModeGetterRegistered) {
     _agentModeGetterRegistered = true;
     setTimeout(() => {
+      // Store → Agent: 提供模式查询能力
       agent.registerAgentModeGetter(() => useAppStore.getState().agentMode);
     }, 0);
   }
 
-  // 🔥 注册 AI 异步回调：AI 结果返回后刷新面板
-  agent.onAIUpdate((reason: string) => {
+  // 🔥 Store 订阅 EventBus: AI 更新 → 刷新面板
+  EventBus.on(EVENTS.AGENT_AI_UPDATE, (reason: string) => {
     console.log(`[Store] 🔄 AI 回调触发刷新: ${reason}`);
     get().refreshPanelsFromAI(reason);
   });
@@ -281,14 +287,22 @@ export const useAppStore = create<AppStore>((set, get) => {
     }
   };
 
-  // 🔥 注册 Agent 侧边面板回调
-  agent.onSidePanelShow((payload) => {
+  // 🔥 Store 订阅 EventBus: Agent 模式切换事件
+  EventBus.on(EVENTS.AGENT_MODE_SWITCH, ({ mode }: { mode: 'normal' | 'silent' | 'interest' }) => {
+    console.log(`[Store] 🔄 EventBus 模式切换: ${mode}`);
+    if (mode === 'normal' || mode === 'silent' || mode === 'interest') {
+      set({ agentMode: mode });
+    }
+  });
+
+  // 🔥 Store 订阅 EventBus: 侧边面板事件
+  EventBus.on(EVENTS.AGENT_SIDE_PANEL, (payload) => {
     console.log(`[Store] 📐 Agent 弹出侧边面板: ${payload.side} - ${payload.title}`);
     get().showSidePanel(payload);
   });
 
-  // 🔥 注册 Dock 控制回调（Agent 可以全权控制 Dock）
-  agent.onDockControlAction((payload) => {
+  // 🔥 Store 订阅 EventBus: Dock 控制事件
+  EventBus.on(EVENTS.AGENT_DOCK_CONTROL, (payload) => {
     console.log(`[Store] 🔲 Agent Dock 控制: ${payload.action}`);
     switch (payload.action) {
       case 'show': get().showDock(); break;
@@ -300,7 +314,8 @@ export const useAppStore = create<AppStore>((set, get) => {
     }
   });
 
-  agent.onProactivePushNotification((notification) => {
+  // 🔥 Store 订阅 EventBus: 主动推送事件
+  EventBus.on(EVENTS.AGENT_PUSH, (notification) => {
     console.log(`[Store] 📢 Agent 主动推送: ${notification.reasoning}`);
 
     const msgBody = (notification.payload as any).body || '';
@@ -354,7 +369,7 @@ export const useAppStore = create<AppStore>((set, get) => {
   // 🔥 监听 QuickTimer 到时事件（Tool 通过 CustomEvent 触发）
   if (typeof window !== 'undefined') {
     window.addEventListener('agent-timer-fire', ((e: CustomEvent) => {
-      const { message, icon, minutes } = e.detail || {};
+      const { message, icon, minutes: _minutes } = e.detail || {};
       console.log(`[Store] ⏰ 计时器到时: ${message}`);
       const agentText = `${icon || '⏰'} ${message || '计时器到时了！'}`;
       set((state) => ({
@@ -419,7 +434,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       if (_silentPushBuffer.length === 0) return;
       // 弹出最新的一条
       const latest = _silentPushBuffer[_silentPushBuffer.length - 1];
-      set((state: any) => ({
+      set((_state: any) => ({
         agentHint: latest.hint || null,
         agentMessage: { text: latest.text, timestamp: latest.timestamp },
         _silentPushBuffer: [], // 清空缓冲
@@ -580,7 +595,7 @@ export const useAppStore = create<AppStore>((set, get) => {
      */
 
     handleLeftClick: () => {
-      const { interactionMode, focusedPanelId, activePanels, sidePanels, focusedSidePanelId, dockSelectedIndex, dockVisible, dockActiveApp } = get();
+      const { interactionMode, focusedPanelId, activePanels, sidePanels, focusedSidePanelId, dockSelectedIndex, dockVisible: _dockVisible, dockActiveApp } = get();
       const contentPanels = activePanels.filter(p => p.type !== 'notification');
       // 🔥 合并侧边面板和内容面板到统一导航序列
       const allNavigable = [
@@ -645,7 +660,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           }
           return;
         }
-        const prevIdx = (dockSelectedIndex - 1 + DOCK_APP_IDS.length) % DOCK_APP_IDS.length;
+        const prevIdx = (dockSelectedIndex - 1 + DOCK_APP_IDS_INTERNAL.length) % DOCK_APP_IDS_INTERNAL.length;
         set({ dockSelectedIndex: prevIdx });
       }
     },
@@ -714,7 +729,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           }
           return;
         }
-        const nextIdx = (dockSelectedIndex + 1) % DOCK_APP_IDS.length;
+        const nextIdx = (dockSelectedIndex + 1) % DOCK_APP_IDS_INTERNAL.length;
         set({ dockSelectedIndex: nextIdx });
       }
     },
@@ -849,7 +864,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           }
           return;
         }
-        const appId = DOCK_APP_IDS[dockSelectedIndex];
+        const appId = DOCK_APP_IDS_INTERNAL[dockSelectedIndex];
         if (appId) {
           set({ dockActiveApp: appId });
         }
@@ -1338,7 +1353,7 @@ let _lastReasoningsFingerprint = '';
  */
 function maybeUpdateReasonings(
   set: any,
-  get: () => AppStore,
+  _get: () => AppStore,
   reasonings: Array<{ sourceId: string; text: string; timestamp: number }>
 ): void {
   // 构建指纹：sourceId+text 的组合（忽略 timestamp 变化）
@@ -1647,8 +1662,6 @@ function extractAndStoreUserIntent(
   userText: string,
   agentReply: string
 ): void {
-  const text = userText.toLowerCase();
-
   // 提取偏好类关键词
   const preferencePatterns = [
     { pattern: /喜欢(.{1,20})/, type: 'preference', key: 'likes' },
@@ -1711,7 +1724,7 @@ function extractAndStoreUserIntent(
         timestamp: Date.now(),
       }, 0.9);
       memorySystem.addKnowledge({
-        entityType: 'activity',
+        entityType: 'action',
         entityId: `user_${key}`,
         relation: activityDesc,
         weight: 2,
@@ -1720,7 +1733,7 @@ function extractAndStoreUserIntent(
 
       // 🔥 关键：同时更新 UserInfoService 的当前活动
       try {
-        const agentInstance = useAppStore.getState().agent;
+        const agentInstance = agent; // 直接引用模块级 agent 实例
         const userInfoService = agentInstance.getContextEngine().getUserInfoService();
         const activityTypeMap: Record<string, any> = {
           gaming: 'relaxing', exercise: 'exercising', commute: 'commuting',
