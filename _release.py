@@ -5,15 +5,19 @@ APP_SECRET = "BUsesIMzZYPCQYD1BcHNHLN2RbnyiMPh"
 OPEN_ID = "ou_ac4e79b9f38431ad2f3e0baa25ea7e54"
 CHAT_ID = "oc_848f2024a3dbc68d14b0da6a9dd17341"
 APK_PATH = "android/app/build/outputs/apk/debug/app-debug.apk"
-VERSION = "1.3.3"
+VERSION = "1.3.4"
 BITABLE_APP = "MIdmbdTlhamuRCsqBrScfqVbnub"
 BITABLE_TABLE = "tblchCNr4Nb0klRy"
 
 UPDATE_TEXT = f"""AR Agent MVP v{VERSION} 更新说明
 
-1. 修复：Dock 栏 App（日程、社交等）按上键现在正确弹出侧边面板，而非发送消息
-2. 修复：悬停面板切换为 position:fixed 脱离容器约束，可在屏幕任意位置独立悬停
-3. 修复：侧边面板选择模式下悬停按钮 ⊙ 始终可见，随时可开关悬停
+1. 修复：点击悬停按钮后面板消失的 Bug（改用 transform 叠加方案，不再用 position:fixed）
+2. 修复：overflow:hidden 导致悬停偏移被裁剪，改为 overflow:visible
+3. 新增：Playwright E2E 自动化测试系统（npm run test）
+   - 侧边面板基础交互测试
+   - 空间悬停功能测试（含面板不消失验证）
+   - Dock 栏交互测试
+4. 开发模式下暴露 store 到 window.__appStore 供测试使用
 
 安装注意：如提示「未知来源」请允许安装"""
 

@@ -99,55 +99,42 @@ const SidePanelCard: React.FC<{
   scrollOffset: number;
   spatialHoverEnabled: boolean;
   getOffset: (anchor: any) => { x: number; y: number };
-}> = ({ panel, index, isFocused, interactionMode, onToggleExpand, scrollOffset, spatialHoverEnabled, getOffset }) => {
+}> = ({ panel, index: _index, isFocused, interactionMode, onToggleExpand, scrollOffset, spatialHoverEnabled, getOffset }) => {
   const { payload, expanded, animationState, side } = panel;
 
   // 🔥 空间悬停：用 rAF 每帧更新 transform
   const cardRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number>(0);
-  // 悬停激活时记录面板的初始屏幕位置（用于 fixed 定位的基准）
-  const anchorScreenPosRef = useRef<{ left: number; top: number } | null>(null);
+
+  // 根据面板侧边获取基础 transform（保留原有透视旋转效果）
+  const getBaseTransform = useCallback((panelSide: string, isExpanded: boolean) => {
+    if (panelSide === 'left') {
+      return isExpanded
+        ? 'perspective(800px) rotateY(4deg) translateX(6px)'
+        : 'perspective(800px) rotateY(8deg) translateX(4px)';
+    } else {
+      return isExpanded
+        ? 'perspective(800px) rotateY(-6deg) translateX(-4px)'
+        : 'perspective(800px) rotateY(-12deg) translateX(0)';
+    }
+  }, []);
 
   const updateHoverTransform = useCallback(() => {
     if (!cardRef.current) return;
 
     if (spatialHoverEnabled && panel.spatialAnchor) {
+      // 悬停激活：在原有透视旋转基础上叠加传感器偏移
+      // 不改变 position，避免面板消失
       const offset = getOffset(panel.spatialAnchor);
-
-      // 第一次进入悬停：记录当前 getBoundingClientRect 作为基准位置
-      if (!anchorScreenPosRef.current) {
-        const rect = cardRef.current.getBoundingClientRect();
-        anchorScreenPosRef.current = { left: rect.left, top: rect.top };
-        // 切换为 fixed 定位，脱离容器约束
-        cardRef.current.style.position = 'fixed';
-        cardRef.current.style.left = `${rect.left}px`;
-        cardRef.current.style.top = `${rect.top}px`;
-        cardRef.current.style.margin = '0';
-        cardRef.current.style.zIndex = '200';
-      }
-
-      // 基于锚点位置 + 传感器偏移更新位置
-      const base = anchorScreenPosRef.current;
-      cardRef.current.style.transform = `translate(${offset.x}px, ${offset.y}px)`;
-      cardRef.current.style.left = `${base.left}px`;
-      cardRef.current.style.top = `${base.top}px`;
+      const baseTransform = getBaseTransform(side, expanded);
+      cardRef.current.style.transform = `${baseTransform} translate(${offset.x}px, ${offset.y}px)`;
     } else {
-      // 悬停关闭：恢复 static 流式布局
-      if (anchorScreenPosRef.current) {
-        anchorScreenPosRef.current = null;
-        cardRef.current.style.position = '';
-        cardRef.current.style.left = '';
-        cardRef.current.style.top = '';
-        cardRef.current.style.margin = '';
-        cardRef.current.style.zIndex = '';
-        cardRef.current.style.transform = `translateY(${index * 12}px)`;
-      } else {
-        cardRef.current.style.transform = `translateY(${index * 12}px)`;
-      }
+      // 悬停关闭：恢复原始 transform（由 CSS 类控制，这里清空内联样式）
+      cardRef.current.style.transform = '';
     }
 
     rafRef.current = requestAnimationFrame(updateHoverTransform);
-  }, [spatialHoverEnabled, panel.spatialAnchor, getOffset, index]);
+  }, [spatialHoverEnabled, panel.spatialAnchor, getOffset, getBaseTransform, side, expanded]);
 
   useEffect(() => {
     rafRef.current = requestAnimationFrame(updateHoverTransform);

@@ -14,7 +14,7 @@
   inset: 0;
   pointer-events: none;
   z-index: 15;
-  overflow: hidden;
+  overflow: visible;
   perspective: 1000px;
   transition: opacity 0.25s ease;
 }
@@ -35,7 +35,7 @@
   gap: 10px;
   pointer-events: auto;
   max-height: 80vh;
-  overflow-y: auto;
+  overflow: visible;
 }
 
 .side-panel-container::-webkit-scrollbar { width: 0; }
