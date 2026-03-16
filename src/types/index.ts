@@ -558,6 +558,12 @@ export interface SidePanel {
   createdAt: number;
   /** 自动关闭定时器 ID */
   autoCloseTimer?: ReturnType<typeof setTimeout>;
+  /** 🔥 空间悬停锚点（弹出时记录的设备朝向） */
+  spatialAnchor?: {
+    orientation: { alpha: number; beta: number; gamma: number };
+    screenX: number;
+    screenY: number;
+  };
 }
 
 // ---- AR 呈现层 ----
@@ -583,6 +589,12 @@ export interface ARPanel {
   data: AgentDecision;
   /** 动画状态 */
   animationState: 'entering' | 'idle' | 'exiting' | 'hidden';
+  /** 🔥 空间悬停锚点（弹出时记录的设备朝向） */
+  spatialAnchor?: {
+    orientation: { alpha: number; beta: number; gamma: number };
+    screenX: number;
+    screenY: number;
+  };
 }
 
 // ---- QR码协议 ----

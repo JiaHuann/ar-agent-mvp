@@ -135,6 +135,16 @@ interface AppStore {
   /** 🔥 Dock App 卡片内选项索引（打开App后左右键移动选项） */
   _dockAppOptionIndex: number;
 
+  // ---- 🔥 空间悬停 ----
+  /** 空间悬停是否开启（中间键控制） */
+  spatialHoverEnabled: boolean;
+  /** 切换空间悬停开关 */
+  toggleSpatialHover: () => void;
+  /** 更新当前设备朝向（由 useSpatialHover Hook 驱动） */
+  updateCurrentOrientation: (orientation: { alpha: number; beta: number; gamma: number }) => void;
+  /** 当前设备朝向（实时） */
+  _currentOrientation: { alpha: number; beta: number; gamma: number };
+
   // ---- 🔥 特性二: 应用Dock栏（纯模拟键交互） ----
   dockVisible: boolean;
   dockActiveApp: string | null;
@@ -192,7 +202,7 @@ function _getDockAppDefaultContent(appId: string): Array<{ icon: string; title: 
 
 /** 🔥 执行 Dock App 选项动作 */
 function _executeDockAppAction(
-  appId: string,
+  _appId: string,
   option: { icon: string; title: string; subtitle: string },
   _optionIdx: number,
   _get: () => AppStore,
@@ -411,6 +421,8 @@ export const useAppStore = create<AppStore>((set, get) => {
     _lastFrameWidth: 0,
     _lastFrameHeight: 0,
     _lastDetectionFingerprint: '',
+    spatialHoverEnabled: false,
+    _currentOrientation: { alpha: 0, beta: 0, gamma: 0 },
 
     // 🔥 交互设置
     interactionSettings: { ...DEFAULT_INTERACTION_SETTINGS },
@@ -1139,6 +1151,8 @@ export const useAppStore = create<AppStore>((set, get) => {
         return;
       }
 
+      // 🔥 空间悬停：弹出时自动锁定当前设备朝向为锚点
+      const currentOrientation = get()._currentOrientation;
       const newPanel: SidePanel = {
         id: payload.panelId,
         side: payload.side,
@@ -1148,6 +1162,11 @@ export const useAppStore = create<AppStore>((set, get) => {
         selected: false,
         animationState: 'entering',
         createdAt: Date.now(),
+        spatialAnchor: {
+          orientation: { ...currentOrientation },
+          screenX: 50,
+          screenY: 50,
+        },
       };
 
       // 自动关闭定时器
@@ -1224,6 +1243,18 @@ export const useAppStore = create<AppStore>((set, get) => {
     // 🔥 缺陷四: 侧边面板可见性切换
     toggleSidePanelsVisible: () => {
       set((state) => ({ sidePanelsVisible: !state.sidePanelsVisible }));
+    },
+
+    // 🔥 空间悬停开关
+    toggleSpatialHover: () => {
+      const next = !get().spatialHoverEnabled;
+      console.log(`[Store] 🔥 空间悬停: ${next ? '开启' : '关闭'}`);
+      set({ spatialHoverEnabled: next });
+    },
+
+    // 🔥 更新当前设备朝向（由 useSpatialHover Hook 驱动）
+    updateCurrentOrientation: (orientation) => {
+      set({ _currentOrientation: orientation });
     },
 
     // 🔥 特性一: panel_focus 模式下的滚动偏移控制
@@ -1554,6 +1585,11 @@ function createPanelFromDecision(
     ? calculatePanelScale(detection.size, frameWidth, getPhysicalSizeFromDetection(detection))
     : 1;
 
+  // 🔥 空间悬停：锁定当前设备朝向为锚点
+  const currentOrientation = useAppStore.getState()._currentOrientation;
+  const screenX = pose ? pose.screenPosition.x * 100 : 50;
+  const screenY = pose ? pose.screenPosition.y * 100 : 50;
+
   return {
     id: uuid(),
     type: decision.type === 'show_device_panel'
@@ -1574,6 +1610,11 @@ function createPanelFromDecision(
     scale,
     data: decision,
     animationState: 'entering',
+    spatialAnchor: {
+      orientation: { ...currentOrientation },
+      screenX,
+      screenY,
+    },
   };
 }
 

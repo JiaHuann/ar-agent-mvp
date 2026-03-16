@@ -530,3 +530,35 @@
   margin-top: 8px;
   letter-spacing: 0.5px;
 }
+
+/* ============================================================
+ * 🔥 空间悬停模式 (Spatial Hover)
+ * 面板跟随设备朝向在空间中"悬停"
+ * ============================================================ */
+
+/* 悬停激活时，面板不再使用 CSS transition（由 rAF 驱动） */
+.side-panel-card.sp-hover-active {
+  transition: opacity 0.3s ease, outline 0.2s ease !important;
+}
+
+/* 悬停激活时的边框光晕 */
+.side-panel-card.sp-hover-active:not(.sp-dimmed) {
+  border-color: rgba(168, 85, 247, 0.25);
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.3),
+    0 0 12px rgba(168, 85, 247, 0.1),
+    inset 0 0 0 1px rgba(168, 85, 247, 0.05);
+}
+
+/* 悬停状态徽章 */
+.sp-hover-badge {
+  font-size: 10px;
+  color: rgba(168, 85, 247, 0.8);
+  flex-shrink: 0;
+  animation: hoverBadgePulse 2s ease-in-out infinite;
+}
+
+@keyframes hoverBadgePulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}

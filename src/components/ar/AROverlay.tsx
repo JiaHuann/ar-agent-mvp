@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useRef, useCallback } from 'react';
 import { useAppStore } from '../../store';
+import { useSpatialHover } from '../../hooks/useSpatialHover';
 import { DevicePanel } from '../panels/DevicePanel';
 import { SpatialMessagePanel } from '../panels/SpatialMessagePanel';
 import { NotificationPanel } from '../panels/NotificationPanel';
-import type { DevicePanelPayload, SpatialMessagePayload, NotificationPayload } from '../../types';
+import type { DevicePanelPayload, SpatialMessagePayload, NotificationPayload, ARPanel } from '../../types';
 import './AROverlay.css';
 
 /**
@@ -23,6 +24,9 @@ export const AROverlay: React.FC = () => {
   const focusPanel = useAppStore((s) => s.focusPanel);
   const dismissPanel = useAppStore((s) => s.dismissPanel);
   const togglePanelExpand = useAppStore((s) => s.togglePanelExpand);
+  const spatialHoverEnabled = useAppStore((s) => s.spatialHoverEnabled);
+
+  const { getOffset } = useSpatialHover();
 
   return (
     <div className="ar-overlay">
@@ -41,62 +45,111 @@ export const AROverlay: React.FC = () => {
           interactionClass = 'panel-focused';
         }
 
-        const style: React.CSSProperties = {
-          position: 'absolute',
-          left: `${panel.position.x}%`,
-          top: `${panel.position.y}%`,
-          transform: `
-            translate(-50%, -50%)
-            perspective(800px)
-            rotateY(${panel.rotation.y}deg)
-            rotateX(${panel.rotation.x}deg)
-            scale(${panel.scale})
-          `,
-          transformOrigin: 'center center',
-          transition: panel.animationState === 'idle'
-            ? 'left 0.15s ease-out, top 0.15s ease-out, transform 0.15s ease-out'
-            : 'none',
-        };
-
-        const animClass =
-          panel.animationState === 'entering'
-            ? 'panel-enter'
-            : panel.animationState === 'exiting'
-            ? 'panel-exit'
-            : '';
-
         return (
-          <div
+          <ARPanelWrapper
             key={panel.id}
-            className={`ar-panel-wrapper ${animClass} ${interactionClass}`}
-            style={style}
-            onClick={() => focusPanel(panel.id)}
-          >
-            {panel.type === 'device' && (
-              <DevicePanel
-                payload={panel.data.payload as DevicePanelPayload}
-                expanded={panel.expanded}
-                onToggleExpand={() => togglePanelExpand(panel.id)}
-                onDismiss={() => dismissPanel(panel.id)}
-              />
-            )}
-            {panel.type === 'spatial_message' && (
-              <SpatialMessagePanel
-                payload={panel.data.payload as SpatialMessagePayload}
-                expanded={panel.expanded}
-                onToggleExpand={() => togglePanelExpand(panel.id)}
-                onDismiss={() => dismissPanel(panel.id)}
-              />
-            )}
-            {panel.type === 'notification' && (
-              <NotificationPanel
-                payload={panel.data.payload as NotificationPayload}
-                onDismiss={() => dismissPanel(panel.id)}
-              />
-            )}
-          </div>
+            panel={panel}
+            isFocused={isFocused}
+            interactionClass={interactionClass}
+            spatialHoverEnabled={spatialHoverEnabled}
+            getOffset={getOffset}
+            onFocus={() => focusPanel(panel.id)}
+            onToggleExpand={() => togglePanelExpand(panel.id)}
+            onDismiss={() => dismissPanel(panel.id)}
+          />
         );
       })}
+    </div>
+  );
+};
+
+/** 单个 AR 面板包装器（支持空间悬停） */
+const ARPanelWrapper: React.FC<{
+  panel: ARPanel;
+  isFocused: boolean;
+  interactionClass: string;
+  spatialHoverEnabled: boolean;
+  getOffset: (anchor: any) => { x: number; y: number };
+  onFocus: () => void;
+  onToggleExpand: () => void;
+  onDismiss: () => void;
+}> = ({ panel, isFocused: _isFocused, interactionClass, spatialHoverEnabled, getOffset, onFocus, onToggleExpand, onDismiss }) => {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number>(0);
+
+  const updateTransform = useCallback(() => {
+    if (!wrapperRef.current) return;
+
+    let hoverOffsetX = 0;
+    let hoverOffsetY = 0;
+
+    if (spatialHoverEnabled && panel.spatialAnchor) {
+      const offset = getOffset(panel.spatialAnchor);
+      hoverOffsetX = offset.x;
+      hoverOffsetY = offset.y;
+    }
+
+    wrapperRef.current.style.left = `${panel.position.x}%`;
+    wrapperRef.current.style.top = `${panel.position.y}%`;
+    wrapperRef.current.style.transform = `
+      translate(calc(-50% + ${hoverOffsetX}px), calc(-50% + ${hoverOffsetY}px))
+      perspective(800px)
+      rotateY(${panel.rotation.y}deg)
+      rotateX(${panel.rotation.x}deg)
+      scale(${panel.scale})
+    `;
+
+    rafRef.current = requestAnimationFrame(updateTransform);
+  }, [spatialHoverEnabled, panel.spatialAnchor, panel.position, panel.rotation, panel.scale, getOffset]);
+
+  useEffect(() => {
+    rafRef.current = requestAnimationFrame(updateTransform);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [updateTransform]);
+
+  const animClass =
+    panel.animationState === 'entering'
+      ? 'panel-enter'
+      : panel.animationState === 'exiting'
+      ? 'panel-exit'
+      : '';
+
+  const style: React.CSSProperties = {
+    position: 'absolute',
+    transition: panel.animationState === 'idle' && !spatialHoverEnabled
+      ? 'left 0.15s ease-out, top 0.15s ease-out, transform 0.15s ease-out'
+      : 'none',
+  };
+
+  return (
+    <div
+      ref={wrapperRef}
+      className={`ar-panel-wrapper ${animClass} ${interactionClass}`}
+      style={style}
+      onClick={onFocus}
+    >
+      {panel.type === 'device' && (
+        <DevicePanel
+          payload={panel.data.payload as DevicePanelPayload}
+          expanded={panel.expanded}
+          onToggleExpand={onToggleExpand}
+          onDismiss={onDismiss}
+        />
+      )}
+      {panel.type === 'spatial_message' && (
+        <SpatialMessagePanel
+          payload={panel.data.payload as SpatialMessagePayload}
+          expanded={panel.expanded}
+          onToggleExpand={onToggleExpand}
+          onDismiss={onDismiss}
+        />
+      )}
+      {panel.type === 'notification' && (
+        <NotificationPanel
+          payload={panel.data.payload as NotificationPayload}
+          onDismiss={onDismiss}
+        />
+      )}
     </div>
   );
 };

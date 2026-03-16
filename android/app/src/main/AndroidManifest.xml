@@ -47,7 +47,16 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 🔥 传感器权限 - 空间悬停功能 -->
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+    <uses-permission android:name="android.permission.BODY_SENSORS" />
 
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <!-- 🔥 陀螺仪传感器（空间悬停必需） -->
+    <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
+    <!-- 🔥 加速度计（运动检测） -->
+    <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
+    <!-- 🔥 旋转矢量传感器（设备朝向，最精准） -->
+    <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />
 </manifest>

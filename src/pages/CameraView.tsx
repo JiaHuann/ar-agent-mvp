@@ -114,6 +114,8 @@ export const CameraView: React.FC = () => {
       else if (e.key === 's' || e.key === 'S') toggleSidePanelsVisible();
       // T 键 toggle Dock
       else if (e.key === 't' || e.key === 'T') toggleDock();
+      // H 键 toggle 空间悬停
+      else if (e.key === 'h' || e.key === 'H') useAppStore.getState().toggleSpatialHover();
     };
     const handleKeyUp = (e: KeyboardEvent) => {
       if (e.key === 'u' || e.key === 'U') {

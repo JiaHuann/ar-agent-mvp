@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef, useCallback } from 'react';
 import { useAppStore } from '../../store';
+import { useSpatialHover } from '../../hooks/useSpatialHover';
 import type { SidePanel, SidePanelContent } from '../../types';
 import './SidePanelOverlay.css';
 
@@ -19,10 +20,27 @@ export const SidePanelOverlay: React.FC = () => {
   const toggleSidePanelExpand = useAppStore((s) => s.toggleSidePanelExpand);
   const sidePanelsVisible = useAppStore((s) => s.sidePanelsVisible);
   const focusedPanelScrollOffset = useAppStore((s) => s.focusedPanelScrollOffset);
+  const spatialHoverEnabled = useAppStore((s) => s.spatialHoverEnabled);
+  const updateCurrentOrientation = useAppStore((s) => s.updateCurrentOrientation);
 
   const isImmersive = interactionMode === 'panel_immersive';
   const leftPanels = sidePanels.filter(p => p.side === 'left' && p.animationState !== 'hidden');
   const rightPanels = sidePanels.filter(p => p.side === 'right' && p.animationState !== 'hidden');
+
+  // 🔥 空间悬停 Hook
+  const { getOffset, getCurrentOrientation } = useSpatialHover();
+
+  // 🔥 每帧更新传感器朝向到 Store（供 showSidePanel 锁定锚点用）
+  useEffect(() => {
+    let rafId: number;
+    const tick = () => {
+      const ori = getCurrentOrientation();
+      updateCurrentOrientation(ori);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [getCurrentOrientation, updateCurrentOrientation]);
 
   return (
     <div className={`side-panel-overlay ${!sidePanelsVisible ? 'sp-hidden' : ''} ${isImmersive ? 'sp-immersive-mode' : ''}`}>
@@ -40,6 +58,8 @@ export const SidePanelOverlay: React.FC = () => {
               interactionMode={interactionMode}
               onToggleExpand={() => toggleSidePanelExpand(panel.id)}
               scrollOffset={panel.id === focusedSidePanelId ? focusedPanelScrollOffset : 0}
+              spatialHoverEnabled={spatialHoverEnabled}
+              getOffset={getOffset}
             />
           ))}
         </div>
@@ -57,6 +77,8 @@ export const SidePanelOverlay: React.FC = () => {
               interactionMode={interactionMode}
               onToggleExpand={() => toggleSidePanelExpand(panel.id)}
               scrollOffset={panel.id === focusedSidePanelId ? focusedPanelScrollOffset : 0}
+              spatialHoverEnabled={spatialHoverEnabled}
+              getOffset={getOffset}
             />
           ))}
         </div>
@@ -75,8 +97,33 @@ const SidePanelCard: React.FC<{
   interactionMode: string;
   onToggleExpand: () => void;
   scrollOffset: number;
-}> = ({ panel, index, isFocused, interactionMode, onToggleExpand, scrollOffset }) => {
+  spatialHoverEnabled: boolean;
+  getOffset: (anchor: any) => { x: number; y: number };
+}> = ({ panel, index, isFocused, interactionMode, onToggleExpand, scrollOffset, spatialHoverEnabled, getOffset }) => {
   const { payload, expanded, animationState, side } = panel;
+
+  // 🔥 空间悬停：用 rAF 每帧更新 transform
+  const cardRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number>(0);
+
+  const updateHoverTransform = useCallback(() => {
+    if (!cardRef.current) return;
+    const offsetY = index * 12;
+
+    if (spatialHoverEnabled && panel.spatialAnchor) {
+      const offset = getOffset(panel.spatialAnchor);
+      cardRef.current.style.transform = `translate(${offset.x}px, ${offsetY + offset.y}px)`;
+    } else {
+      cardRef.current.style.transform = `translateY(${offsetY}px)`;
+    }
+
+    rafRef.current = requestAnimationFrame(updateHoverTransform);
+  }, [spatialHoverEnabled, panel.spatialAnchor, getOffset, index]);
+
+  useEffect(() => {
+    rafRef.current = requestAnimationFrame(updateHoverTransform);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [updateHoverTransform]);
 
   // 交互状态 CSS 类
   let interactionClass = '';
@@ -94,13 +141,10 @@ const SidePanelCard: React.FC<{
   const animClass = animationState === 'entering' ? 'sp-entering' :
                     animationState === 'exiting' ? 'sp-exiting' : '';
 
-  // 偏移 (多面板垂直错开)
-  const offsetY = index * 12;
-
   return (
     <div
-      className={`side-panel-card side-${side} ${animClass} ${interactionClass} ${expanded ? 'sp-expanded' : ''}`}
-      style={{ transform: `translateY(${offsetY}px)` }}
+      ref={cardRef}
+      className={`side-panel-card side-${side} ${animClass} ${interactionClass} ${expanded ? 'sp-expanded' : ''} ${spatialHoverEnabled ? 'sp-hover-active' : ''}`}
       data-scroll-offset={scrollOffset}
       onClick={onToggleExpand}
     >
@@ -109,6 +153,10 @@ const SidePanelCard: React.FC<{
         <span className="sp-icon">{payload.icon}</span>
         <span className="sp-title">{payload.title}</span>
         <span className="sp-type-badge">{getContentTypeLabel(payload.contentType)}</span>
+        {/* 🔥 悬停状态指示 */}
+        {spatialHoverEnabled && panel.spatialAnchor && (
+          <span className="sp-hover-badge" title="空间悬停中">⊙</span>
+        )}
       </div>
 
       {/* 面板主内容 - 特性一: 展开后可滚动 */}

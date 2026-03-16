@@ -229,3 +229,50 @@
   color: rgba(84, 160, 255, 0.9);
   font-weight: 500;
 }
+
+/* ---- 🔥 空间悬停按钮 ---- */
+.hover-btn {
+  background: rgba(15, 15, 30, 0.20);
+  border-color: rgba(255, 255, 255, 0.12);
+  min-width: 44px;
+}
+
+.hover-btn .btn-icon {
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 16px;
+  transition: color 0.3s, text-shadow 0.3s;
+}
+
+/* 悬停激活状态 - 紫色光晕 */
+.hover-btn.hover-active {
+  background: rgba(168, 85, 247, 0.2);
+  border-color: rgba(168, 85, 247, 0.5);
+  box-shadow: 0 0 12px rgba(168, 85, 247, 0.3);
+  animation: hoverPulse 2s ease-in-out infinite;
+}
+
+.hover-btn.hover-active .btn-icon {
+  color: rgba(168, 85, 247, 0.95);
+  text-shadow: 0 0 8px rgba(168, 85, 247, 0.8);
+}
+
+.hover-btn.hover-active .btn-label {
+  color: rgba(168, 85, 247, 0.9);
+}
+
+@keyframes hoverPulse {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(168, 85, 247, 0.3);
+    border-color: rgba(168, 85, 247, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 20px rgba(168, 85, 247, 0.6);
+    border-color: rgba(168, 85, 247, 0.8);
+  }
+}
+
+/* 模式指示器 - 悬停激活时 */
+.mode-dot.panel_immersive {
+  background: #a855f7;
+  box-shadow: 0 0 8px rgba(168, 85, 247, 0.6);
+}

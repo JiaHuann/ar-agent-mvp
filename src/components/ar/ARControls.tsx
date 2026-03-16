@@ -25,6 +25,8 @@ export const ARControls: React.FC = () => {
 
   const sidePanels = useAppStore((s) => s.sidePanels);
   const focusedSidePanelId = useAppStore((s) => s.focusedSidePanelId);
+  const spatialHoverEnabled = useAppStore((s) => s.spatialHoverEnabled);
+  const toggleSpatialHover = useAppStore((s) => s.toggleSpatialHover);
 
   const onLeftClick = useCallback(() => { handleLeftClick(); }, [handleLeftClick]);
   const onRightClick = useCallback(() => { handleRightClick(); }, [handleRightClick]);
@@ -178,6 +180,18 @@ export const ARControls: React.FC = () => {
           <div className="controls-center">
             {(interactionMode === 'panel_focus' || interactionMode === 'panel_select') && focusedPanelId && (
               <FocusedPanelInfo panelId={focusedPanelId} />
+            )}
+            {/* 🔥 中间键：空间悬停开关 */}
+            {interactionMode !== 'panel_focus' && interactionMode !== 'panel_select' && (
+              <button
+                className={`control-btn hover-btn ${spatialHoverEnabled ? 'hover-active' : ''}`}
+                onClick={toggleSpatialHover}
+                title={spatialHoverEnabled ? '关闭空间悬停' : '开启空间悬停'}
+              >
+                <span className="btn-icon">⊙</span>
+                <span className="btn-label">{spatialHoverEnabled ? '悬停中' : '悬停'}</span>
+                <span className="btn-key">H</span>
+              </button>
             )}
           </div>
 
