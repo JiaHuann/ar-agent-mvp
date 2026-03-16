@@ -5,16 +5,15 @@ APP_SECRET = "BUsesIMzZYPCQYD1BcHNHLN2RbnyiMPh"
 OPEN_ID = "ou_ac4e79b9f38431ad2f3e0baa25ea7e54"
 CHAT_ID = "oc_848f2024a3dbc68d14b0da6a9dd17341"
 APK_PATH = "android/app/build/outputs/apk/debug/app-debug.apk"
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 BITABLE_APP = "MIdmbdTlhamuRCsqBrScfqVbnub"
 BITABLE_TABLE = "tblchCNr4Nb0klRy"
 
 UPDATE_TEXT = f"""AR Agent MVP v{VERSION} 更新说明
 
-1. 新功能：纯软件 SLAM 空间悬停 —— 面板可悬停在空间中，转动手机面板不跟随移动
-2. 新增中间键 ⊙：D-pad 中间按钮一键开关空间悬停（激活时紫色光晕）
-3. 传感器支持：陀螺仪 + 加速度计驱动，EMA 平滑消抖，Capacitor Motion 优先 / Web API 降级
-4. 所有面板支持悬停：SidePanel（左右侧边栏）和 ARPanel（AR 弹窗）均可悬停
+1. 修复：Dock 栏 App（日程、社交等）按上键现在正确弹出侧边面板，而非发送消息
+2. 修复：悬停面板切换为 position:fixed 脱离容器约束，可在屏幕任意位置独立悬停
+3. 修复：侧边面板选择模式下悬停按钮 ⊙ 始终可见，随时可开关悬停
 
 安装注意：如提示「未知来源」请允许安装"""
 
