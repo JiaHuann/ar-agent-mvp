@@ -104,10 +104,10 @@ export const ARControls: React.FC = () => {
               className={`control-btn hover-btn ${spatialHoverEnabled ? 'hover-active' : ''}`}
               aria-pressed={spatialHoverEnabled}
               onClick={toggleSpatialHover}
-              title={spatialHoverEnabled ? '关闭空间悬停' : '开启空间悬停'}
+              title={spatialHoverEnabled ? '关闭侧栏悬停' : '开启侧栏悬停'}
             >
               <span className="btn-icon">⊙</span>
-              <span className="btn-label">{spatialHoverEnabled ? '悬停中' : '悬停'}</span>
+              <span className="btn-label">{spatialHoverEnabled ? '侧栏悬停' : '悬停'}</span>
               <span className="btn-key">H</span>
             </button>
           </div>
