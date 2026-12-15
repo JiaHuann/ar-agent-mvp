@@ -536,19 +536,24 @@ export const useAppStore = create<AppStore>((set, get) => {
       const state = get();
       if (!frameWidth || !frameHeight) return;
       if (!detections.length && !state._lastDetections.length &&
-          !state.activePanels.some(p => p.type !== 'notification' && p.id !== state.focusedPanelId)) return;
+          !state.activePanels.some(p => p.type !== 'notification' && !(state.interactionMode === 'panel_immersive' && p.id === state.focusedPanelId))) return;
       const visible = new Set(detections.map(d => markerKey(d.data)));
       for (const key of dismissed) if (!visible.has(key)) dismissed.delete(key);
       const decisions = state.agent.process(detections, frameWidth, frameHeight);
       const {panels, added} = reconcilePanels({
         previous: state.activePanels, decisions, detections, width: frameWidth, height: frameHeight,
-        focus: state.focusedPanelId, dismissed, nextId: uuid,
+        reading: state.interactionMode === 'panel_immersive' ? state.focusedPanelId : null,
+        dismissed, nextId: uuid,
       });
       const reasonings = state.agent.getDecisionEngine().getAllReasonings();
       const changed = reasonings.length !== state.agentReasonings.length || reasonings.some((r,i) =>
         r.text !== state.agentReasonings[i].text || r.sourceId !== state.agentReasonings[i].sourceId);
       set({
         activePanels: panels,
+        ...(state.focusedPanelId && !panels.some(p => p.id === state.focusedPanelId) && {
+          focusedPanelId: null, focusedPanelScrollOffset: 0, interactionMode: 'idle' as const,
+          dockVisible: !state.dockUserHidden,
+        }),
         _lastDetections: detections, _lastFrameWidth: frameWidth, _lastFrameHeight: frameHeight,
         ...(changed && {agentReasonings: reasonings, agentReasoning: reasonings[0]?.text ?? null}),
         ...(added && state.interactionMode === 'idle' && {agentHint: '选择卡片，按 ▲ 展开'}),
