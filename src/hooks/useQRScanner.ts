@@ -1,148 +1,115 @@
-import { useRef, useCallback, useEffect, useState } from 'react';
-import type { QRDetection, Point2D } from '../types';
-import QRWorker from '../workers/qr-worker?worker';
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { QRDetection } from '../types'
+import { MarkerTracker, measureMarker, type DecodedMarker } from '../utils/marker-tracker'
+import QRWorker from '../workers/qr-worker?worker'
 
-interface UseQRScannerOptions {
-  enabled?: boolean;
-  onDetect?: (detections: QRDetection[], frameWidth: number, frameHeight: number) => void;
+interface Options {
+  enabled?: boolean
+  onDetect: (detections: QRDetection[], width: number, height: number) => void
 }
 
-// 🔥 提升扫描分辨率到 960，改善多码检测（640 分辨率下小码容易丢失）
-const SCAN_WIDTH = 960;
-// 🔥 缺陷修复: 大幅增加保持帧数 10→30，解决"一会有一会没"的问题
-const HOLD_FRAMES = 30;
+type Result = { type: 'result'; id: number; codes: DecodedMarker[] } | { type: 'error'; id: number }
 
-interface TrackedDet { det: QRDetection; miss: number; }
+// Keep a single frame in flight and bound canvas readbacks even on high-refresh screens.
+const INTERVAL_MS = 1000 / 12
+const MAX_EDGE = 960
 
-export function useQRScanner(opts: UseQRScannerOptions = {}) {
-  const { enabled = true, onDetect } = opts;
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rafRef = useRef(0);
-  const [isReady, setIsReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const wrkRef = useRef<Worker | null>(null);
-  const busy = useRef(false);
-  const fidRef = useRef(0);
-  const tracked = useRef(new Map<string, TrackedDet>());
-  const latest = useRef<QRDetection[]>([]);
-  const vwRef = useRef(0);
-
-  // Worker init - multi-code support
-  useEffect(() => {
-    const w = new QRWorker();
-    wrkRef.current = w;
-    w.onmessage = (ev: MessageEvent) => {
-      if (ev.data.type !== 'result') return;
-      busy.current = false;
-      const vw = vwRef.current;
-      const inv = vw / SCAN_WIDTH;
-      const dets: QRDetection[] = [];
-      const seen = new Set<string>();
-      const codes: any[] = ev.data.codes || [];
-      for (const c of codes) {
-        const l = c.location;
-        const cns: Point2D[] = [
-          { x: l.topLeftCorner.x * inv, y: l.topLeftCorner.y * inv },
-          { x: l.topRightCorner.x * inv, y: l.topRightCorner.y * inv },
-          { x: l.bottomRightCorner.x * inv, y: l.bottomRightCorner.y * inv },
-          { x: l.bottomLeftCorner.x * inv, y: l.bottomLeftCorner.y * inv },
-        ];
-        const cx = cns.reduce((s, p) => s + p.x, 0) / 4;
-        const cy = cns.reduce((s, p) => s + p.y, 0) / 4;
-        const md = Math.max(...cns.map(p => Math.sqrt((p.x - cx) ** 2 + (p.y - cy) ** 2)));
-        const det: QRDetection = {
-          data: c.data, corners: cns, center: { x: cx, y: cy },
-          size: md * 2, timestamp: Date.now(),
-        };
-        // key 用 QR 码自身大小作为网格单元：确保只有几乎重叠的码才会被合并
-        // 之前用 vw/4 只分4格，两个码在同一象限就会互相覆盖
-        const gridSize = Math.max(md * 2, 60); // 至少60px的网格
-        const k = c.data + '_' + String(Math.round(cx / gridSize)) + '_' + String(Math.round(cy / gridSize));
-        seen.add(k);
-        tracked.current.set(k, { det, miss: 0 });
-        dets.push(det);
-      }
-      // Keep cached detections for codes that went missing briefly
-      for (const [k, t] of tracked.current) {
-        if (!seen.has(k)) {
-          t.miss++;
-          if (t.miss > HOLD_FRAMES) tracked.current.delete(k);
-          else dets.push({ ...t.det, timestamp: Date.now() });
-        }
-      }
-      latest.current = dets;
-    };
-    return () => { w.terminate(); wrkRef.current = null; };
-  }, []);
-
-  const startCamera = useCallback(async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
-      });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-        setIsReady(true);
-        setError(null);
-      }
-    } catch (err) {
-      console.error('Camera error:', err);
-      setError('无法访问摄像头，请确保已授权相机权限');
-    }
-  }, []);
-
-  const stopCamera = useCallback(() => {
-    if (videoRef.current?.srcObject) {
-      (videoRef.current.srcObject as MediaStream).getTracks().forEach(t => t.stop());
-      videoRef.current.srcObject = null;
-    }
-    setIsReady(false);
-  }, []);
-
-  // Main rAF loop: callback every frame with last Worker results
-  const scan = useCallback(() => {
-    const v = videoRef.current;
-    const cv = canvasRef.current;
-    if (!v || !cv || !enabled || v.readyState < 2) {
-      rafRef.current = requestAnimationFrame(scan);
-      return;
-    }
-    const ctx = cv.getContext('2d', { willReadFrequently: true });
-    if (!ctx) { rafRef.current = requestAnimationFrame(scan); return; }
-    const vw = v.videoWidth;
-    const vh = v.videoHeight;
-    vwRef.current = vw;
-    onDetect?.(latest.current, vw, vh);
-    if (!busy.current && wrkRef.current) {
-      const sc = SCAN_WIDTH / vw;
-      const sw = Math.round(vw * sc);
-      const sh = Math.round(vh * sc);
-      cv.width = sw;
-      cv.height = sh;
-      ctx.drawImage(v, 0, 0, sw, sh);
-      const img = ctx.getImageData(0, 0, sw, sh);
-      busy.current = true;
-      fidRef.current++;
-      wrkRef.current.postMessage(
-        { type: 'decode', data: img.data, width: sw, height: sh, id: fidRef.current },
-        [img.data.buffer]
-      );
-    }
-    rafRef.current = requestAnimationFrame(scan);
-  }, [enabled, onDetect]);
+export function useQRScanner({enabled = true, onDetect}: Options) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [isReady, setReady] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => setAttempt(n => n+1), [])
 
   useEffect(() => {
-    if (enabled) startCamera();
-    else stopCamera();
-    return () => stopCamera();
-  }, [enabled, startCamera, stopCamera]);
+    const video = videoRef.current
+    const canvas = canvasRef.current
+    if (!enabled || !video || !canvas) return
 
-  useEffect(() => {
-    if (isReady && enabled) rafRef.current = requestAnimationFrame(scan);
-    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
-  }, [isReady, enabled, scan]);
+    let disposed = false
+    let stream: MediaStream | undefined
+    let worker: Worker | undefined
+    let raf = 0, serial = 0, lastStart = -Infinity, lastTime = -1
+    let tracker = new MarkerTracker()
+    let pending: {id: number; w: number; h: number; sx: number; sy: number} | null = null
+    const ctx = canvas.getContext('2d', {willReadFrequently: true})
 
-  return { videoRef, canvasRef, isReady, error, startCamera, stopCamera };
+    function release() {
+      cancelAnimationFrame(raf)
+      worker?.terminate()
+      stream?.getTracks().forEach(track => track.stop())
+      if (video && video.srcObject === stream) video.srcObject = null
+    }
+    function fail(reason: string) {
+      release()
+      if (!disposed) {
+        setReady(false)
+        setError(reason)
+      }
+    }
+
+    function scan(time: number) {
+      if (disposed || !video || !canvas || !worker || !ctx) return
+      raf = requestAnimationFrame(scan)
+      if (pending || video.readyState < 2 || video.currentTime === lastTime || time - lastStart < INTERVAL_MS) return
+      const w = video.videoWidth, h = video.videoHeight
+      if (!w || !h) return
+      const scale = Math.min(1, MAX_EDGE / Math.max(w,h))
+      const sw = Math.round(w*scale), sh = Math.round(h*scale)
+      if (canvas.width !== sw || canvas.height !== sh) {
+        canvas.width = sw
+        canvas.height = sh
+        tracker = new MarkerTracker()
+      }
+      lastTime = video.currentTime
+      lastStart = time
+      try {
+        ctx.drawImage(video, 0, 0, sw, sh)
+        const {data} = ctx.getImageData(0, 0, sw, sh)
+        pending = {id: ++serial, w, h, sx: w/sw, sy: h/sh}
+        worker.postMessage({type: 'decode', id: serial, width: sw, height: sh, data}, [data.buffer])
+      } catch {
+        fail('无法读取画面，请重启相机')
+      }
+    }
+
+    async function start() {
+      if (!ctx || !video) return fail('浏览器不支持画面读取')
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {facingMode: 'environment', width: {ideal: 1280}, height: {ideal: 720}},
+        })
+        if (disposed) return release()
+        video.srcObject = stream
+        await video.play()
+      } catch {
+        return fail('无法访问相机，请检查相机权限和 HTTPS 连接')
+      }
+      if (disposed) return release()
+      try {
+        worker = new QRWorker()
+      } catch {
+        return fail('扫码模块未能启动')
+      }
+      worker.onerror = () => fail('扫码模块已停止')
+      worker.onmessage = ({data}: MessageEvent<Result>) => {
+        if (disposed || !pending || pending.id !== data.id) return
+        const {w,h,sx,sy} = pending
+        pending = null
+        if (data.type === 'error') return fail('无法解析画面')
+        if (video.videoWidth !== w || video.videoHeight !== h) return
+        const now = Date.now()
+        const detections = data.codes.map(code => measureMarker(code, sx, sy, now))
+        onDetect(tracker.update(detections, now), w, h)
+      }
+      setError(null)
+      setReady(true)
+      raf = requestAnimationFrame(scan)
+    }
+    void start()
+    return () => { disposed = true; release() }
+  }, [attempt, enabled, onDetect])
+
+  return { videoRef, canvasRef, isReady: enabled && isReady, error, retry }
 }
