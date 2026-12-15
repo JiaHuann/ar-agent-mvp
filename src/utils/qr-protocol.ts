@@ -1,5 +1,27 @@
 import type { QRProtocol, DeviceType } from '../types';
 
+type Label = {id: string; name: string; icon: string; cm: number} & (
+  | {type: 'device'; deviceType: DeviceType}
+  | {type: 'spatial'; desc: string}
+)
+
+/** Compact IDs leave more pixels per module on small physical labels.
+ * The black square excludes the white quiet zone. Explicit URL fields win. */
+export const labels: readonly Label[] = [
+  {id:'ac-001', type:'device', deviceType:'air_conditioner', name:'客厅空调', icon:'❄️', cm:10},
+  {id:'purifier-001', type:'device', deviceType:'air_purifier', name:'空气净化器', icon:'🌬️', cm:8},
+  {id:'vacuum-001', type:'device', deviceType:'robot_vacuum', name:'扫地机器人', icon:'🤖', cm:6},
+  {id:'speaker-001', type:'device', deviceType:'smart_speaker', name:'智能音箱', icon:'🔊', cm:5},
+  {id:'nas-001', type:'device', deviceType:'nas', name:'NAS 存储', icon:'💾', cm:5},
+  {id:'server-001', type:'device', deviceType:'server', name:'K8s Master', icon:'🖥️', cm:5},
+  {id:'spot-002', type:'spatial', name:'咖啡角落', desc:'一个适合发呆的咖啡店', icon:'☕', cm:8},
+  {id:'spot-001', type:'spatial', name:'巷口大树', desc:'南京老城区的银杏树下', icon:'🌳', cm:10},
+  {id:'spot-003', type:'spatial', name:'天桥漂流', desc:'深夜加班族的天桥', icon:'🌉', cm:10},
+]
+
+export const labelURI = (label: Label) => 'ar-agent://' + label.type + '/' + label.id
+const byURI = new Map(labels.map(label => [labelURI(label), label]))
+
 /**
  * QR码内容协议解析器
  * 
@@ -29,7 +51,14 @@ export function parseQRProtocol(raw: string): QRProtocol {
   }
 
   if ((type === 'device' || type === 'spatial') && id?.trim() && pathPart === type + '/' + id && !Object.prototype.hasOwnProperty.call(Object.prototype, id)) {
-    return { type, id: id || '', params, raw };
+    const preset = byURI.get(prefix + pathPart)
+    if (preset) {
+      params.name ||= preset.name
+      params.size ||= String(preset.cm)
+      if (preset.type === 'device') params.type ||= preset.deviceType
+      else params.desc ||= preset.desc
+    }
+    return { type, id, params, raw };
   }
 
   return { type: 'unknown', id: id || '', params, raw };

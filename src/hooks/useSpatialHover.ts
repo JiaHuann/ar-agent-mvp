@@ -66,20 +66,13 @@ export function useSpatialHover(ref: RefObject<HTMLElement | null>, enabled: boo
     let anchor: Rotation | null = null
     const reset = () => {
       anchor = null
-      for (const key of ['--held-x','--held-y','--offset-x','--offset-y','--roll']) {
+      for (const key of ['--offset-x','--offset-y','--roll']) {
         node.style.removeProperty(key)
       }
     }
     const unsubscribe = subscribe(current => {
       if (!current) return reset()
-      if (!anchor) {
-        anchor = current
-        // Suspend live QR translation while rotation is driving the card.
-        for (const axis of ['x','y']) {
-          const position = node.style.getPropertyValue('--marker-' + axis)
-          if (position) node.style.setProperty('--held-' + axis, position)
-        }
-      }
+      if (!anchor) anchor = current
       const {x,y,roll} = hoverTransform(anchor, current, window.innerWidth, window.innerHeight)
       node.style.setProperty('--offset-x', x.toFixed(2) + 'px')
       node.style.setProperty('--offset-y', y.toFixed(2) + 'px')

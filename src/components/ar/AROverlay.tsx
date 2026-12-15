@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useAppStore } from '../../store'
-import { panelPosition } from '../../store/panelScene'
-import { useSpatialHover } from '../../hooks/useSpatialHover'
+import { labelAngle, layoutPanels } from '../../store/panelScene'
 import { DevicePanel } from '../panels/DevicePanel'
 import { SpatialMessagePanel } from '../panels/SpatialMessagePanel'
 import { NotificationPanel } from '../panels/NotificationPanel'
@@ -14,15 +13,25 @@ export function AROverlay() {
   const panels = useAppStore(s => s.activePanels)
   const fw = useAppStore(s => s._lastFrameWidth)
   const fh = useAppStore(s => s._lastFrameHeight)
+  const detections = useAppStore(s => s._lastDetections)
+  const immersive = useAppStore(s => s.interactionMode === 'panel_immersive')
   const [size, setSize] = useState(viewport)
   useEffect(() => {
     const resize = () => setSize(viewport())
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
+  const layouts = layoutPanels(panels, detections, fw, fh, size.width, size.height)
   return <div className="ar-overlay">
-    {panels.map(panel => <Panel key={panel.id} panel={panel}
-      point={panelPosition(panel, fw, fh, size.width, size.height)} />)}
+    {!immersive && <svg className="marker-links" aria-hidden="true">
+      {layouts.map(({panel, point, anchor}) => anchor && (
+        <g key={panel.id}>
+          <line x1={anchor.x} y1={anchor.y} x2={point.x} y2={point.y} />
+          <circle cx={anchor.x} cy={anchor.y} r="3.5" />
+        </g>
+      ))}
+    </svg>}
+    {layouts.map(({panel, point}) => <Panel key={panel.id} panel={panel} point={point} />)}
   </div>
 }
 
@@ -31,11 +40,8 @@ function Panel({panel, point}: {panel: ARPanel; point: Point2D}) {
   const mode = useAppStore(s => s.interactionMode)
   const focused = useAppStore(s => s.focusedPanelId === panel.id)
   const offset = useAppStore(s => focused ? s.focusedPanelScrollOffset : 0)
-  const hover = useAppStore(s => s.spatialHoverEnabled)
   const immersive = mode === 'panel_immersive'
   const {payload} = panel.data
-  const enabled = hover && !immersive && panel.type !== 'notification'
-  useSpatialHover(ref, enabled)
   useEffect(() => {
     const scroll = ref.current?.querySelector('.glass-panel')
     if (scroll) scroll.scrollTop = offset
@@ -55,14 +61,13 @@ function Panel({panel, point}: {panel: ARPanel; point: Point2D}) {
     : focused ? 'panel-focused' : ''
   const animation = panel.animationState === 'exiting' ? 'panel-exit' :
     panel.animationState === 'entering' ? 'panel-enter' : ''
-  const scale = panel.expanded ? 1 : Math.min(1.08, Math.max(0.84, panel.scale))
-
-  // Layout is valid on the first paint, even if new camera frames arrive before a RAF.
+  const flat = panel.expanded || panel.type === 'notification'
   const style = {
-    '--marker-x': point.x + '%', '--marker-y': point.y + '%',
-    '--tilt-x': panel.expanded ? '0deg' : panel.rotation.x * 0.32 + 'deg',
-    '--tilt-y': panel.expanded ? '0deg' : panel.rotation.y * 0.42 + 'deg',
-    '--panel-size': scale,
+    '--panel-x': point.x + 'px', '--panel-y': point.y + 'px',
+    '--tilt-x': flat ? '0deg' : panel.rotation.x * 0.55 + 'deg',
+    '--tilt-y': flat ? '0deg' : panel.rotation.y * 0.60 + 'deg',
+    '--tilt-z': flat ? '0deg' : labelAngle(panel.rotation.z) + 'deg',
+    '--panel-size': flat ? 1 : panel.scale,
   } as CSSProperties
   return <div ref={ref} className={['ar-panel-wrapper',state,animation,panel.expanded ? 'is-open' : ''].join(' ')} style={style}>
     {payload.type === 'device_panel' && <DevicePanel {...actions} payload={payload} />}
