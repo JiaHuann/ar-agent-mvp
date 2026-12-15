@@ -14,6 +14,40 @@ import { Geolocation } from '@capacitor/geolocation';
 import { Device } from '@capacitor/device';
 import { Motion } from '@capacitor/motion';
 import type { MotionState } from '../types';
+import type { Angles } from '../utils/orientation';
+
+// Sensor snapshots and all overlays share the same native orientation subscription.
+const observers = new Set<(angles: Angles) => void>();
+let detach: (() => void) | undefined;
+let epoch = 0;
+
+function publish({alpha, beta, gamma}: {alpha: number | null; beta: number | null; gamma: number | null}) {
+  if (alpha == null || beta == null || gamma == null || ![alpha, beta, gamma].every(Number.isFinite)) return;
+  observers.forEach(fn => fn({alpha, beta, gamma}));
+}
+
+export function observeOrientation(fn: (angles: Angles) => void) {
+  observers.add(fn);
+  if (observers.size === 1) {
+    const token = ++epoch;
+    Motion.addListener('orientation', event => {
+      if (token === epoch) publish(event);
+    }).then(handle => {
+      if (token !== epoch) void handle.remove();
+      else detach = () => { void handle.remove(); };
+    }).catch(() => {
+      if (token !== epoch || typeof window === 'undefined') return;
+      window.addEventListener('deviceorientation', publish);
+      detach = () => window.removeEventListener('deviceorientation', publish);
+    });
+  }
+  return () => {
+    if (!observers.delete(fn) || observers.size) return;
+    epoch++;
+    detach?.();
+    detach = undefined;
+  };
+}
 
 export interface SensorData {
   location: {
@@ -44,7 +78,8 @@ export class SensorService {
   };
 
   private motionListenerHandle: any = null;
-  private orientationListenerHandle: any = null;
+  private stopOrientation?: () => void;
+  private stopFallback?: () => void;
   private lastLocation: SensorData['location'] = null;
   private locationWatchId: string | null = null;
 
@@ -107,9 +142,11 @@ export class SensorService {
 
   // ---- GPS 位置 ----
 
-  private async startLocationTracking(): Promise<void> {
+  async startLocationTracking(request = false): Promise<void> {
+    if (this.locationWatchId) return;
     try {
-      const permission = await Geolocation.requestPermissions();
+      // Never compete with first-run camera permission. Existing location grants still work.
+      const permission = request ? await Geolocation.requestPermissions() : await Geolocation.checkPermissions();
       if (permission.location !== 'granted' && permission.coarseLocation !== 'granted') {
         console.warn('[Sensor] GPS 权限被拒绝');
         return;
@@ -168,6 +205,7 @@ export class SensorService {
   // ---- 运动传感器 ----
 
   private async startMotionTracking(): Promise<void> {
+    this.stopOrientation = observeOrientation(value => { this.currentMotion.orientation = value; });
     try {
       // 加速度计
       this.motionListenerHandle = await Motion.addListener('accel', (event) => {
@@ -202,14 +240,6 @@ export class SensorService {
         }
       });
 
-      // 设备朝向
-      this.orientationListenerHandle = await Motion.addListener('orientation', (event) => {
-        this.currentMotion.orientation = {
-          alpha: event.alpha ?? 0,
-          beta: event.beta ?? 0,
-          gamma: event.gamma ?? 0,
-        };
-      });
     } catch (e) {
       console.warn('[Sensor] Motion 传感器启动失败:', e);
       // Fallback: 使用 Web API
@@ -219,7 +249,7 @@ export class SensorService {
 
   private startWebMotionFallback(): void {
     if (typeof window !== 'undefined') {
-      window.addEventListener('devicemotion', (event) => {
+      const handle = (event: DeviceMotionEvent) => {
         const accel = event.acceleration || event.accelerationIncludingGravity;
         if (accel) {
           this.currentMotion.acceleration = {
@@ -228,15 +258,9 @@ export class SensorService {
             z: accel.z ?? 0,
           };
         }
-      });
-
-      window.addEventListener('deviceorientation', (event) => {
-        this.currentMotion.orientation = {
-          alpha: event.alpha ?? 0,
-          beta: event.beta ?? 0,
-          gamma: event.gamma ?? 0,
-        };
-      });
+      };
+      window.addEventListener('devicemotion', handle);
+      this.stopFallback = () => window.removeEventListener('devicemotion', handle);
     }
   }
 
@@ -245,10 +269,8 @@ export class SensorService {
       this.motionListenerHandle.remove();
       this.motionListenerHandle = null;
     }
-    if (this.orientationListenerHandle) {
-      this.orientationListenerHandle.remove();
-      this.orientationListenerHandle = null;
-    }
+    this.stopOrientation?.();
+    this.stopFallback?.();
   }
 
   // ---- 步数检测 ----

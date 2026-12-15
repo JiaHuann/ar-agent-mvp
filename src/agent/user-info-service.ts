@@ -93,7 +93,7 @@ export class UserInfoService {
 
   constructor(memorySystem: MemorySystem) {
     this.memorySystem = memorySystem;
-    this.initMockSchedule();
+    this.loadLocalSchedule();
     this.initMockTodos();
     this.loadPersistedData();
   }
@@ -612,13 +612,16 @@ export class UserInfoService {
   }
 
   /**
-   * 初始化日程 - 优先从 localStorage 加载，无数据时用种子数据
+   * 只读取本地日程，示例数据不落盘
    */
-  private initMockSchedule(): void {
+  private loadLocalSchedule(): void {
     try {
       const stored = localStorage.getItem('ar_agent_schedule');
       if (stored) {
-        this.schedule = JSON.parse(stored);
+        const parsed: unknown = JSON.parse(stored);
+        if (!Array.isArray(parsed)) return;
+        this.schedule = parsed.filter(item => typeof item?.title === 'string'
+          && Number.isFinite(item.startTime) && Number.isFinite(item.endTime));
         console.log(`[UserInfo] 📅 从存储加载 ${this.schedule.length} 个日程`);
         return;
       }
@@ -626,7 +629,6 @@ export class UserInfoService {
 
     // 无存储数据时初始化为空（用户通过 Agent 对话自行添加）
     this.schedule = [];
-    this.persistScheduleAndTodos();
   }
 
   /**

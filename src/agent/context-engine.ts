@@ -6,8 +6,8 @@ import type {
   DeviceStatus,
   QRPose,
 } from '../types';
-import { parseQRProtocol } from '../utils/qr-protocol';
-import { calculatePose } from '../utils/pose-calculator';
+import { parseQRProtocol, getPhysicalSize } from '../utils/qr-protocol';
+import { calculatePose, smoothPose } from '../utils/pose-calculator';
 import { SensorService } from './sensor-service';
 import { UserInfoService } from './user-info-service';
 import { MemorySystem } from './memory-system';
@@ -30,13 +30,7 @@ export class ContextEngine {
   private memorySystem: MemorySystem;
 
   private mockDeviceStore: Record<string, DeviceStatus> = {};
-  private previousPoses: Record<string, QRPose> = {};
-  /** 设备丢帧计数：设备ID → 连续未检测到的帧数 */
-  private deviceMissCount: Record<string, number> = {};
-  /** 设备最后一次检测到的信息缓存 */
-  private deviceCache: Record<string, DetectedDevice> = {};
-  /** 设备在连续丢帧多少次后从列表中移除 */
-  private static readonly DEVICE_HOLD_FRAMES = 10;
+  private previousPoses = new Map<string, QRPose>();
 
   /** 传感器数据刷新定时器 */
   private sensorRefreshTimer: ReturnType<typeof setInterval> | null = null;
@@ -138,73 +132,49 @@ export class ContextEngine {
     frameWidth: number,
     frameHeight: number
   ): DetectedDevice[] {
-    const currentDetectedIds = new Set<string>();
-
-    for (const detection of detections) {
-      const protocol = parseQRProtocol(detection.data);
-
-      if (protocol.type === 'device') {
-        const pose = calculatePose(detection, frameWidth, frameHeight);
-        const prevPose = this.previousPoses[protocol.id];
-        const smoothedPose = prevPose
-          ? this.smoothPose(pose, prevPose)
-          : pose;
-        this.previousPoses[protocol.id] = smoothedPose;
-
-        const status = this.getDeviceStatus(protocol.id);
-        const device: DetectedDevice = {
-          id: protocol.id,
-          type: (protocol.params.type as DetectedDevice['type']) || 'generic',
-          name: protocol.params.name || `设备 ${protocol.id}`,
-          qrData: detection.data,
-          status,
-          pose: smoothedPose,
-        };
-        this.deviceCache[protocol.id] = device;
-        this.deviceMissCount[protocol.id] = 0;
-        currentDetectedIds.add(protocol.id);
-
-        // 记录设备交互到记忆系统
-        this.memorySystem.recordInteraction({
-          type: 'device_detected',
-          targetId: protocol.id,
-          timestamp: Date.now(),
-          details: { deviceType: device.type, deviceName: device.name },
-        });
-
-        // 更新注意力焦点
-        this.userInfoService.updateAttentionFocus('device', protocol.id);
-      }
-    }
-
-    // 对于本帧未检测到的设备，增加 miss 计数
-    for (const id of Object.keys(this.deviceCache)) {
-      if (!currentDetectedIds.has(id)) {
-        this.deviceMissCount[id] = (this.deviceMissCount[id] || 0) + 1;
-      }
-    }
-
-    // 构建设备列表
+    // Expiry is owned by MarkerTracker. Do not hold a second set of ghost devices here.
     const devices: DetectedDevice[] = [];
-    for (const [id, device] of Object.entries(this.deviceCache)) {
-      if (this.deviceMissCount[id] <= ContextEngine.DEVICE_HOLD_FRAMES) {
-        devices.push(device);
-      } else {
-        delete this.deviceCache[id];
-        delete this.deviceMissCount[id];
-        delete this.previousPoses[id];
+    const visible = new Set<string>();
+    for (const detection of detections) {
+      const {type, id, params} = parseQRProtocol(detection.data);
+      if (type !== 'device' || visible.has(id)) continue;
+      visible.add(id);
+      const key = 'device/' + id;
+      const firstSeen = !this.previousPoses.has(key);
+      const device: DetectedDevice = {
+        id, type: (params.type as DetectedDevice['type']) || 'generic',
+        name: params.name || '设备 ' + id,
+        qrData: detection.data, status: this.getDeviceStatus(id),
+        pose: this.trackPose(key, detection, frameWidth, frameHeight),
+      };
+      devices.push(device);
+      if (firstSeen) {
+        this.memorySystem.recordInteraction({
+          type: 'device_detected', targetId: id, timestamp: Date.now(),
+          details: {deviceType: device.type, deviceName: device.name},
+        });
+        this.userInfoService.updateAttentionFocus('device', id);
       }
     }
-
+    this.prunePoses('device/', visible);
+    if (!devices.length && this.physicalContext.nearbyDevices.length) this.userInfoService.clearAttentionFocus();
     this.physicalContext.nearbyDevices = devices;
     this.physicalContext.timestamp = Date.now();
-
-    // 如果没有设备检测到，清除注意力
-    if (currentDetectedIds.size === 0) {
-      this.userInfoService.clearAttentionFocus();
-    }
-
     return devices;
+  }
+
+  private trackPose(key: string, detection: QRDetection, width: number, height: number) {
+    const size = getPhysicalSize(parseQRProtocol(detection.data));
+    const raw = calculatePose(detection, width, height, size);
+    const pose = smoothPose(raw, this.previousPoses.get(key) ?? null, 0.4);
+    this.previousPoses.set(key, pose);
+    return pose;
+  }
+
+  private prunePoses(prefix: string, visible: Set<string>) {
+    for (const key of this.previousPoses.keys()) {
+      if (key.startsWith(prefix) && !visible.has(key.slice(prefix.length))) this.previousPoses.delete(key);
+    }
   }
 
   /**
@@ -231,38 +201,32 @@ export class ContextEngine {
       frameHeight: number;
     }> = [];
 
+    const visible = new Set<string>();
     for (const detection of detections) {
-      const protocol = parseQRProtocol(detection.data);
-      if (protocol.type === 'spatial') {
-        const pose = calculatePose(detection, frameWidth, frameHeight);
-        const prevPose = this.previousPoses[`spatial_${protocol.id}`];
-        const smoothedPose = prevPose
-          ? this.smoothPose(pose, prevPose)
-          : pose;
-        this.previousPoses[`spatial_${protocol.id}`] = smoothedPose;
-
-        anchors.push({
-          anchorId: protocol.id,
-          name: protocol.params.name || '未知地点',
-          description: protocol.params.desc || '',
-          pose: smoothedPose,
-          frameWidth,
-          frameHeight,
-        });
-
-        // 记录空间锚点交互
+      const {type, id, params} = parseQRProtocol(detection.data);
+      if (type !== 'spatial' || visible.has(id)) continue;
+      visible.add(id);
+      const key = 'spatial/' + id;
+      const firstSeen = !this.previousPoses.has(key);
+      anchors.push({
+        anchorId: id, name: params.name || '未知地点', description: params.desc || '',
+        pose: this.trackPose(key, detection, frameWidth, frameHeight), frameWidth, frameHeight,
+      });
+      if (firstSeen) {
         this.memorySystem.recordInteraction({
-          type: 'spatial_detected',
-          targetId: protocol.id,
-          timestamp: Date.now(),
-          details: { anchorName: protocol.params.name },
+          type: 'spatial_detected', targetId: id, timestamp: Date.now(), details: {anchorName: params.name},
         });
-
-        this.userInfoService.updateAttentionFocus('spatial', protocol.id);
+        this.userInfoService.updateAttentionFocus('spatial', id);
       }
     }
-
+    this.prunePoses('spatial/', visible);
     return anchors;
+  }
+
+  async requestLocation() {
+    await this.sensorService.startLocationTracking(true);
+    await this.refreshSensorData();
+    return this.physicalContext.location !== null;
   }
 
   getPhysicalContext(): PhysicalContext {
@@ -332,7 +296,7 @@ export class ContextEngine {
    * 🔥 移除设备
    */
   removeDevice(deviceId: string): boolean {
-    if (this.mockDeviceStore[deviceId]) {
+    if (Object.prototype.hasOwnProperty.call(this.mockDeviceStore, deviceId)) {
       delete this.mockDeviceStore[deviceId];
       this.persistDeviceStore();
       return true;
@@ -412,7 +376,7 @@ export class ContextEngine {
   }
 
   private getDeviceStatus(deviceId: string): DeviceStatus {
-    if (this.mockDeviceStore[deviceId]) {
+    if (Object.prototype.hasOwnProperty.call(this.mockDeviceStore, deviceId)) {
       return this.mockDeviceStore[deviceId];
     }
     return {
@@ -420,22 +384,6 @@ export class ContextEngine {
       metrics: {},
       alerts: [],
       lastUpdated: Date.now(),
-    };
-  }
-
-  private smoothPose(current: QRPose, previous: QRPose): QRPose {
-    const alpha = 0.35;
-    const lerp = (a: number, b: number) => a + (b - a) * alpha;
-    return {
-      yawDeg: lerp(previous.yawDeg, current.yawDeg),
-      pitchDeg: lerp(previous.pitchDeg, current.pitchDeg),
-      estimatedDistance: lerp(previous.estimatedDistance, current.estimatedDistance),
-      screenPosition: {
-        x: lerp(previous.screenPosition.x, current.screenPosition.x),
-        y: lerp(previous.screenPosition.y, current.screenPosition.y),
-      },
-      panelRotationY: lerp(previous.panelRotationY, current.panelRotationY),
-      panelRotationX: lerp(previous.panelRotationX, current.panelRotationX),
     };
   }
 

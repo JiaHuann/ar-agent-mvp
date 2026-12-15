@@ -1,3 +1,4 @@
+import { getTextApiConfig, hasApiKey } from './api-config';
 import type {
   AgentDecision,
   DetectedDevice,
@@ -163,7 +164,7 @@ export class DecisionEngine {
   decideForSpatialMessages(
     messages: SpatialMessage[],
     anchorId: string,
-    _pose: QRPose,
+    pose: QRPose,
     userContext: UserContext
   ): AgentDecision | null {
     if (messages.length === 0) return null;
@@ -190,6 +191,7 @@ export class DecisionEngine {
       priority: 80 + priorityBoost,
       payload: {
         type: 'spatial_messages',
+        pose,
         messages: filteredMessages.slice(0, 10),
         anchorQrId: anchorId,
         totalCount: messages.length,
@@ -288,6 +290,7 @@ export class DecisionEngine {
     userContext: UserContext,
     physicalContext: PhysicalContext
   ): void {
+    if (!hasApiKey(getTextApiConfig().apiKey)) return;
     const metricsHash = JSON.stringify(device.status.metrics);
     const cached = this.aiSuggestionsCache.get(device.id);
 
@@ -343,6 +346,7 @@ export class DecisionEngine {
     userContext: UserContext,
     physicalContext: PhysicalContext
   ): void {
+    if (!hasApiKey(getTextApiConfig().apiKey)) return;
     // 🔥 缺陷四修复: 同一设备组合 30 秒内不重复请求，避免推理文字不停变化
     const sourceKey = devices.map(d => d.id).sort().join('+');
     const now = Date.now();
@@ -377,6 +381,7 @@ export class DecisionEngine {
    * 异步调用 AI 分析空间留言
    */
   private triggerAISpatialAnalysis(anchorId: string, messages: SpatialMessage[]): void {
+    if (!hasApiKey(getTextApiConfig().apiKey)) return;
     const cached = this.aiSpatialCache.get(anchorId);
     if (cached && Date.now() - cached.timestamp < this.CACHE_TTL) return;
     if (this.pendingSpatialRequests.has(anchorId)) return;
