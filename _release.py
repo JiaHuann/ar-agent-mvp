@@ -1,13 +1,16 @@
 import requests, json, os
 
-APP_ID = "cli_a928f9b472385cc6"
-APP_SECRET = "BUsesIMzZYPCQYD1BcHNHLN2RbnyiMPh"
-OPEN_ID = "ou_ac4e79b9f38431ad2f3e0baa25ea7e54"
-CHAT_ID = "oc_848f2024a3dbc68d14b0da6a9dd17341"
+APP_ID = os.getenv("FEISHU_APP_ID", "*****")
+APP_SECRET = os.getenv("FEISHU_APP_SECRET", "*****")
+OPEN_ID = os.getenv("FEISHU_OPEN_ID", "*****")
+CHAT_ID = os.getenv("FEISHU_CHAT_ID", "*****")
 APK_PATH = "android/app/build/outputs/apk/debug/app-debug.apk"
 VERSION = "1.3.4"
-BITABLE_APP = "MIdmbdTlhamuRCsqBrScfqVbnub"
-BITABLE_TABLE = "tblchCNr4Nb0klRy"
+BITABLE_APP = os.getenv("FEISHU_BITABLE_APP_TOKEN", "*****")
+BITABLE_TABLE = os.getenv("FEISHU_BITABLE_TABLE_ID", "*****")
+
+if any(not value or value == "*****" for value in (APP_ID, APP_SECRET, OPEN_ID, CHAT_ID, BITABLE_APP, BITABLE_TABLE)):
+    raise SystemExit("请先设置脚本所需的 FEISHU_* 环境变量")
 
 UPDATE_TEXT = f"""AR Agent MVP v{VERSION} 更新说明
 
@@ -26,7 +29,6 @@ print("1. 获取 tenant_access_token...")
 r = requests.post("https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
     json={"app_id": APP_ID, "app_secret": APP_SECRET})
 token = r.json()["tenant_access_token"]
-print(f"   token: {token[:20]}...")
 headers = {"Authorization": f"Bearer {token}"}
 
 # 2. 上传 APK
@@ -39,7 +41,6 @@ with open(APK_PATH, "rb") as f:
         data={"file_type": "stream", "file_name": f"ar-agent-mvp-v{VERSION}.apk"},
         files={"file": (f"ar-agent-mvp-v{VERSION}.apk", f, "application/vnd.android.package-archive")})
 file_key = r.json()["data"]["file_key"]
-print(f"   file_key: {file_key}")
 
 # 3. 发送给个人
 print("3. 发送给个人...")

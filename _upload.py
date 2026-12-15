@@ -1,8 +1,11 @@
 import requests
 import os
 
-TOKEN = "t-g1043ddjAYJ4BJ4MRXO4YZZQPVHW2FQTCSETXWKY"
+TOKEN = os.getenv("FEISHU_TENANT_ACCESS_TOKEN", "*****")
 APK_PATH = "android/app/build/outputs/apk/debug/app-debug.apk"
+
+if not TOKEN or TOKEN == "*****":
+    raise SystemExit("请先设置脚本所需的 FEISHU_* 环境变量")
 
 url = "https://open.feishu.cn/open-apis/im/v1/files"
 headers = {"Authorization": f"Bearer {TOKEN}"}

@@ -1,9 +1,13 @@
+import os
 import requests
 import json
 
-TOKEN = "t-g1043ddjAYJ4BJ4MRXO4YZZQPVHW2FQTCSETXWKY"
-APP_TOKEN = "MIdmbdTlhamuRCsqBrScfqVbnub"
-TABLE_ID = "tblchCNr4Nb0klRy"
+TOKEN = os.getenv("FEISHU_TENANT_ACCESS_TOKEN", "*****")
+APP_TOKEN = os.getenv("FEISHU_BITABLE_APP_TOKEN", "*****")
+TABLE_ID = os.getenv("FEISHU_BITABLE_TABLE_ID", "*****")
+
+if any(not value or value == "*****" for value in (TOKEN, APP_TOKEN, TABLE_ID)):
+    raise SystemExit("请先设置脚本所需的 FEISHU_* 环境变量")
 
 headers = {
     "Authorization": f"Bearer {TOKEN}",

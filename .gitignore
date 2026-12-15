@@ -12,6 +12,12 @@ dist
 dist-ssr
 *.local
 
+# Local Android builds and credentials
+*.apk
+.env
+.env.*
+!.env.example
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

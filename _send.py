@@ -1,10 +1,14 @@
+import os
 import requests
 import json
 
-TOKEN = "t-g1043ddjAYJ4BJ4MRXO4YZZQPVHW2FQTCSETXWKY"
-FILE_KEY = "file_v3_00vo_c931161a-01f6-4ed5-85ab-872c1e20e7eg"
-OPEN_ID = "ou_ac4e79b9f38431ad2f3e0baa25ea7e54"
-CHAT_ID = "oc_848f2024a3dbc68d14b0da6a9dd17341"
+TOKEN = os.getenv("FEISHU_TENANT_ACCESS_TOKEN", "*****")
+FILE_KEY = os.getenv("FEISHU_FILE_KEY", "*****")
+OPEN_ID = os.getenv("FEISHU_OPEN_ID", "*****")
+CHAT_ID = os.getenv("FEISHU_CHAT_ID", "*****")
+
+if any(not value or value == "*****" for value in (TOKEN, FILE_KEY, OPEN_ID, CHAT_ID)):
+    raise SystemExit("请先设置脚本所需的 FEISHU_* 环境变量")
 
 headers = {
     "Authorization": f"Bearer {TOKEN}",
