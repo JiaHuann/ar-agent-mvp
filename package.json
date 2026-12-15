@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "playwright test",
+    "test:core": "npm run build && node --experimental-strip-types --test tests/spatial.test.mjs tests/worker.test.mjs",
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed",
     "test:report": "playwright show-report tests/report"

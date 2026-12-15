@@ -73,16 +73,16 @@ export const SpatialMessagePanel: React.FC<SpatialMessagePanelProps> = ({
       onClick={!expanded ? onToggleExpand : undefined}
     >
       {/* 关闭按钮 */}
-      <button className="panel-close" onClick={(e) => { e.stopPropagation(); onDismiss(); }}>
+      <button aria-label="关闭留言" className="panel-close" onClick={(e) => { e.stopPropagation(); onDismiss(); }}>
         ✕
       </button>
 
       {/* 折叠状态: 气泡预览 */}
       <div className="spatial-header">
-        <span className="spatial-icon">💬</span>
+        <span className="spatial-icon" aria-hidden="true">⌖</span>
         <div className="spatial-summary">
           <span className="spatial-count">{totalCount} 条留言</span>
-          <span className="spatial-latest">最近: {latestTime}</span>
+          <span className="spatial-latest">最新留言 · {latestTime}</span>
         </div>
       </div>
 

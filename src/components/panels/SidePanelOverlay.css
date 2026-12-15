@@ -42,20 +42,22 @@
 
 /* 🔥 左侧面板容器 — 需避开 BottomNav(56px) + safe-area-inset-left */
 .side-panel-container.side-left {
-  left: calc(60px + env(safe-area-inset-left, 0px));
+  left: calc(71px + env(safe-area-inset-left, 0px));
   align-items: flex-start;
   transform-origin: left center;
 }
 
 .side-panel-container.side-right {
-  right: 12px;
+  right: min(20vw,190px);
   align-items: flex-end;
   transform-origin: right center;
 }
 
 /* ---- 单个面板卡片 ---- */
 .side-panel-card {
-  background: rgba(12, 12, 28, 0.10);
+  background: var(--surface);
+  translate: var(--offset-x,0px) var(--offset-y,0px);
+  rotate: var(--roll,0deg);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   border: 1px solid rgba(255, 255, 255, 0.05);
@@ -64,7 +66,8 @@
   color: #fff;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
   min-width: 110px;
-  max-width: 155px;
+  width: clamp(152px,21vw,210px);
+  max-width: 210px;
   box-shadow:
     0 4px 24px rgba(0, 0, 0, 0.3),
     inset 0 0 0 1px rgba(255, 255, 255, 0.03);
@@ -232,7 +235,7 @@
 
 /* 🔥 特性一: 展开后内容可滚动区域 */
 .sp-body.sp-body-expanded {
-  max-height: 320px;
+  max-height: 48dvh; overflow:auto;
   overflow: hidden;
 }
 
@@ -407,7 +410,7 @@
   transform: none !important;
   max-width: 85vw !important;
   min-width: 75vw;
-  background: rgba(12, 12, 28, 0.35);
+  background: var(--surface);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(84, 160, 255, 0.15);
@@ -543,17 +546,17 @@
 
 /* 悬停激活时的边框光晕 */
 .side-panel-card.sp-hover-active:not(.sp-dimmed) {
-  border-color: rgba(168, 85, 247, 0.25);
+  border-color: rgba(112, 240, 211, 0.25);
   box-shadow:
     0 4px 24px rgba(0, 0, 0, 0.3),
-    0 0 12px rgba(168, 85, 247, 0.1),
-    inset 0 0 0 1px rgba(168, 85, 247, 0.05);
+    0 0 12px rgba(112, 240, 211, 0.1),
+    inset 0 0 0 1px rgba(112, 240, 211, 0.05);
 }
 
 /* 悬停状态徽章 */
 .sp-hover-badge {
   font-size: 10px;
-  color: rgba(168, 85, 247, 0.8);
+  color: rgba(112, 240, 211, 0.8);
   flex-shrink: 0;
   animation: hoverBadgePulse 2s ease-in-out infinite;
 }
@@ -562,3 +565,10 @@
   0%, 100% { opacity: 0.6; }
   50% { opacity: 1; }
 }
+
+.side-panel-overlay.sp-hidden .side-panel-container { pointer-events:none }
+.sp-header .sp-title { color:var(--mint); font-size:13px }
+.sp-body .sp-primary { font-size:14px; font-weight:600; margin:5px 0 }
+.sp-body .sp-secondary { font-size:12px; color:var(--muted); line-height:1.65 }
+.side-panel-card.side-left { padding:14px; border-radius:16px; border-color:var(--line) }
+@media (orientation:portrait) { .side-panel-container.side-right {right:10px} }

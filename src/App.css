@@ -1,3 +1,16 @@
+:root {
+  color-scheme:dark;
+  --surface:rgba(7, 22, 33, .86);
+  --mint:#78f4d5;
+  --muted:#b3c6d4;
+  --line:rgba(214,241,255,.17);
+  --shadow:0 14px 38px rgba(0,10,20,.29),inset 0 1px #f1ffff0c;
+}
+button,input,textarea { font-family:inherit }
+button:focus-visible,input:focus-visible { outline:2px solid var(--mint); outline-offset:2px }
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; animation-iteration-count:1!important }
+}
 /* 全局重置 */
 * {
   margin: 0;

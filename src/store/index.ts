@@ -1,9 +1,11 @@
 import { create } from 'zustand';
-import type { ARPanel, QRDetection, AgentDecision, SpatialMessage, SidePanel, SidePanelPayload } from '../types';
+import type { ARPanel, QRDetection, SpatialMessage, SidePanel, SidePanelPayload } from '../types';
 import { ARClaw } from '../agent';
 import { v4 as uuid } from 'uuid';
-import { parseQRProtocol, getPhysicalSize } from '../utils/qr-protocol';
-import { calculatePose, calculatePanelScale } from '../utils/pose-calculator';
+import { markerKey } from '../utils/marker-tracker';
+import { panelKey, reconcilePanels } from './panelScene';
+import { exampleDay, todayRows, scheduleLookup } from './schedule';
+import { DOCK_APP_IDS } from './dockSlice';
 import { EventBus, EVENTS } from '../events/event-bus';
 import type { InteractionMode, InteractionSettings } from './interactionSlice';
 import { DEFAULT_INTERACTION_SETTINGS } from './interactionSlice';
@@ -53,13 +55,17 @@ interface AppStore {
   _lastDetections: QRDetection[];
   _lastFrameWidth: number;
   _lastFrameHeight: number;
-  /** 🔥 检测结果指纹 (防抖) */
-  _lastDetectionFingerprint: string;
+  scheduleSource: 'local' | 'sample' | 'agent';
+  previousAgenda?: typeof exampleDay;
+  syncDay: () => void;
+  toggleExampleDay: () => void;
+  querySchedule: (index: number) => void;
 
   // 操作
   setScanning: (scanning: boolean) => void;
   setCurrentView: (view: 'camera' | 'qr-generator' | 'settings') => void;
 
+  clearCameraScene: () => void;
   processDetections: (
     detections: QRDetection[],
     frameWidth: number,
@@ -70,7 +76,7 @@ interface AppStore {
   refreshPanelsFromAI: (reason: string) => void;
 
   /** 🔥 注册视觉扫描截图回调 */
-  registerCaptureFrame: (callback: () => Promise<string | null>) => void;
+  registerCaptureFrame: (callback: (() => Promise<string | null>) | null) => void;
 
   dismissPanel: (panelId: string) => void;
   togglePanelExpand: (panelId: string) => void;
@@ -93,7 +99,7 @@ interface AppStore {
   /** 🔥 Agent 主动推送消息 (底部显示) */
   agentMessage: { text: string; timestamp: number } | null;
   /** 🔥 Agent 对话历史 */
-  agentChatHistory: Array<{ role: 'agent' | 'user'; text: string; timestamp: number }>;
+  agentChatHistory: Array<{ role: 'agent' | 'user'; text: string; timestamp: number; local?: boolean }>;
   /** 🔥 发送消息给 Agent */
   sendMessageToAgent: (text: string) => void;
   /** 🔥 清除 Agent 消息 */
@@ -140,10 +146,6 @@ interface AppStore {
   spatialHoverEnabled: boolean;
   /** 切换空间悬停开关 */
   toggleSpatialHover: () => void;
-  /** 更新当前设备朝向（由 useSpatialHover Hook 驱动） */
-  updateCurrentOrientation: (orientation: { alpha: number; beta: number; gamma: number }) => void;
-  /** 当前设备朝向（实时） */
-  _currentOrientation: { alpha: number; beta: number; gamma: number };
 
   // ---- 🔥 特性二: 应用Dock栏（纯模拟键交互） ----
   dockVisible: boolean;
@@ -171,9 +173,6 @@ interface AppStore {
   /** 🔥 退出 Dock 浏览模式 */
   exitDockBrowse: () => void;
 }
-
-// 🔥 Dock App 列表（从 dockSlice 导出，此处保留内部引用）
-const DOCK_APP_IDS_INTERNAL = ['social', 'schedule', 'mode', 'me'] as const;
 
 /** 🔥 获取 Dock App 默认选项数量（用于左右键导航） */
 function _getDockAppOptionCount(appId: string): number {
@@ -212,7 +211,7 @@ function _executeDockAppAction(
   const panelId = `dock-app-${appId}`;
   const sideMap: Record<string, 'left' | 'right'> = {
     social: 'left',
-    schedule: 'right',
+    schedule: 'left',
     me: 'right',
   };
   const side = sideMap[appId] ?? 'left';
@@ -267,6 +266,8 @@ agent.onProactivePushNotification((notification) => {
 });
 
 export const useAppStore = create<AppStore>((set, get) => {
+  const dismissed = new Set<string>();
+  const readDay = () => todayRows(agent.getContextEngine().getUserInfoService().getSchedule());
   // 🔭 注册 Agent 模式查询回调（通过 EventBus 解耦）
   if (!_agentModeGetterRegistered) {
     _agentModeGetterRegistered = true;
@@ -325,6 +326,7 @@ export const useAppStore = create<AppStore>((set, get) => {
   EventBus.on(EVENTS.AGENT_DOCK_CONTROL, (payload) => {
     console.log(`[Store] 🔲 Agent Dock 控制: ${payload.action}`);
     switch (payload.action) {
+      case 'sync_schedule': get().syncDay(); break;
       case 'show': get().showDock(); break;
       case 'hide': get().hideDock(); break;
       case 'open_app': if (payload.app_id) get().setDockActiveApp(payload.app_id); break;
@@ -426,13 +428,54 @@ export const useAppStore = create<AppStore>((set, get) => {
     dockSelectedIndex: 0,
     dockUserHidden: false,
     dockBadges: {},
-    dockAppContents: {},
+    dockAppContents: { schedule: readDay() },
     _lastDetections: [],
     _lastFrameWidth: 0,
     _lastFrameHeight: 0,
-    _lastDetectionFingerprint: '',
     spatialHoverEnabled: false,
-    _currentOrientation: { alpha: 0, beta: 0, gamma: 0 },
+    scheduleSource: 'local',
+    syncDay: () => {
+      const rows = readDay();
+      set(state => ({
+        scheduleSource: 'local', previousAgenda: undefined, dockAppContents: {...state.dockAppContents, schedule: rows},
+        _dockAppOptionIndex: state.dockActiveApp === 'schedule' ? 0 : state._dockAppOptionIndex,
+      }));
+    },
+    toggleExampleDay: () => {
+      const {scheduleSource, dockAppContents, previousAgenda} = get();
+      if (scheduleSource === 'sample') {
+        if (!previousAgenda) return get().syncDay();
+        set({scheduleSource: 'agent', previousAgenda: undefined, _dockAppOptionIndex: 0,
+          dockAppContents: {...dockAppContents, schedule: previousAgenda}});
+        return;
+      }
+      set(state => ({
+        scheduleSource: 'sample', _dockAppOptionIndex: 0,
+        previousAgenda: scheduleSource === 'agent' ? dockAppContents.schedule : undefined,
+        dockAppContents: {...state.dockAppContents, schedule: exampleDay},
+      }));
+    },
+    querySchedule: (index) => {
+      const row = get().dockAppContents.schedule?.[index];
+      if (!row) return;
+      const {question, answer} = scheduleLookup(row);
+      const timestamp = Date.now();
+      const source = get().scheduleSource === 'sample' ? '示例日程' : '日程卡片';
+      set(state => ({
+        agentChatExpanded: true, dockActiveApp: null, interactionMode: 'idle',
+        focusedPanelId: null, focusedSidePanelId: null,
+        agentChatHistory: [
+          ...state.agentChatHistory.slice(-18),
+          {role: 'user', text: question, local: true, timestamp},
+          {role: 'agent', text: answer, local: true, timestamp},
+        ],
+      }));
+      get().showSidePanel({
+        type: 'side_panel', panelId: 'schedule-lookup', side: 'left', contentType: 'schedule',
+        title: source, icon: '◷', expandable: true, autoCloseMs: 0,
+        content: {primary: row.title, secondary: answer},
+      });
+    },
 
     // 🔥 交互设置
     interactionSettings: { ...DEFAULT_INTERACTION_SETTINGS },
@@ -471,63 +514,67 @@ export const useAppStore = create<AppStore>((set, get) => {
       agent.registerCaptureFrame(callback);
     },
 
-    processDetections: (detections, frameWidth, frameHeight) => {
-      const { agent: agentInstance } = get();
-
-      // 🔥 防抖: 对比检测结果指纹，相同则只更新位置不重建面板
-      const fingerprint = detections
-        .map(d => d.data)
-        .sort()
-        .join('|') + '|' + detections.length;
-      const isSameDetection = fingerprint === get()._lastDetectionFingerprint;
-
-      // 缓存最近的检测数据（用于 AI 回调后重新处理）
+    clearCameraScene: () => {
+      const state = get();
+      dismissed.clear();
+      if (state._lastDetections.length) state.agent.process([], state._lastFrameWidth, state._lastFrameHeight);
+      const resetFocus = state.focusedPanelId && state.activePanels.some(
+        p => p.id === state.focusedPanelId && p.type !== 'notification'
+      );
       set({
-        _lastDetections: detections,
-        _lastFrameWidth: frameWidth,
-        _lastFrameHeight: frameHeight,
-        _lastDetectionFingerprint: fingerprint,
+        _lastDetections: [], _lastFrameWidth: 0, _lastFrameHeight: 0,
+        activePanels: state.activePanels.filter(p => p.type === 'notification'),
+        agentReasonings: [], agentReasoning: null,
+        ...(resetFocus ? {
+          focusedPanelId: null, focusedPanelScrollOffset: 0, interactionMode: 'idle' as const,
+          dockVisible: !state.dockUserHidden,
+        } : {}),
       });
-
-      const decisions = agentInstance.process(detections, frameWidth, frameHeight);
-
-      if (isSameDetection) {
-        // 🔥 相同检测: 只更新面板位置（pose），不做全量重建
-        applyPositionUpdate(set, get, decisions, detections, frameWidth, frameHeight);
-      } else {
-        // 不同检测: 全量重建面板
-        applyDecisions(set, get, decisions, detections, frameWidth, frameHeight);
-      }
     },
 
-    /**
-     * AI 回调触发 - 用缓存的检测数据重新 process
-     * 这样 AI 更新后的建议/分析就能反映到面板上
-     */
-    refreshPanelsFromAI: (_reason) => {
-      const { agent: agentInstance, _lastDetections, _lastFrameWidth, _lastFrameHeight } = get();
-      if (_lastDetections.length === 0) return;
+    processDetections: (detections, frameWidth, frameHeight) => {
+      const state = get();
+      if (!frameWidth || !frameHeight) return;
+      if (!detections.length && !state._lastDetections.length &&
+          !state.activePanels.some(p => p.type !== 'notification' && p.id !== state.focusedPanelId)) return;
+      const visible = new Set(detections.map(d => markerKey(d.data)));
+      for (const key of dismissed) if (!visible.has(key)) dismissed.delete(key);
+      const decisions = state.agent.process(detections, frameWidth, frameHeight);
+      const {panels, added} = reconcilePanels({
+        previous: state.activePanels, decisions, detections, width: frameWidth, height: frameHeight,
+        focus: state.focusedPanelId, dismissed, nextId: uuid,
+      });
+      const reasonings = state.agent.getDecisionEngine().getAllReasonings();
+      const changed = reasonings.length !== state.agentReasonings.length || reasonings.some((r,i) =>
+        r.text !== state.agentReasonings[i].text || r.sourceId !== state.agentReasonings[i].sourceId);
+      set({
+        activePanels: panels,
+        _lastDetections: detections, _lastFrameWidth: frameWidth, _lastFrameHeight: frameHeight,
+        ...(changed && {agentReasonings: reasonings, agentReasoning: reasonings[0]?.text ?? null}),
+        ...(added && state.interactionMode === 'idle' && {agentHint: '选择卡片，按 ▲ 展开'}),
+        ...(!panels.length && !state.sidePanels.length && !state.agentMessage && {agentHint: null}),
+      });
+    },
 
-      // 🔥 缺陷四修复: 只在内容变化时更新推理文本
-      const reasonings = agentInstance.getDecisionEngine().getAllReasonings();
-      if (reasonings.length > 0) {
-        maybeUpdateReasonings(set, get, reasonings);
+    refreshPanelsFromAI: () => {
+      const state = get();
+      if (state._lastDetections.length) {
+        state.processDetections(state._lastDetections, state._lastFrameWidth, state._lastFrameHeight);
       }
-
-      // 重新处理（这次 AI 缓存已经有新数据了）
-      const decisions = agentInstance.process(_lastDetections, _lastFrameWidth, _lastFrameHeight);
-      applyDecisions(set, get, decisions, _lastDetections, _lastFrameWidth, _lastFrameHeight);
     },
 
     dismissPanel: (panelId) => {
-      const { focusedPanelId } = get();
+      const { focusedPanelId, activePanels } = get();
+      const panel = activePanels.find(p => p.id === panelId);
+      const key = panel && panelKey(panel.data);
+      if (key) dismissed.add(key);
       set((state) => ({
         activePanels: state.activePanels.map((p) =>
           p.id === panelId ? { ...p, animationState: 'exiting' as const } : p
         ),
       }));
       if (focusedPanelId === panelId) {
-        set({ focusedPanelId: null, interactionMode: 'idle' });
+        set({ focusedPanelId: null, interactionMode: 'idle', focusedPanelScrollOffset: 0, dockVisible: !get().dockUserHidden });
       }
       setTimeout(() => {
         set((state) => ({
@@ -586,7 +633,8 @@ export const useAppStore = create<AppStore>((set, get) => {
     focusPanel: (panelId) => {
       set({
         interactionMode: 'panel_focus',
-        focusedPanelId: panelId,
+        focusedPanelId: panelId, focusedSidePanelId: null,
+        focusedPanelScrollOffset: 0, dockVisible: false, dockActiveApp: null,
         agentHint: null,
       });
     },
@@ -618,7 +666,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     handleLeftClick: () => {
       const { interactionMode, focusedPanelId, activePanels, sidePanels, focusedSidePanelId, dockSelectedIndex, dockVisible: _dockVisible, dockActiveApp } = get();
-      const contentPanels = activePanels.filter(p => p.type !== 'notification');
+      const contentPanels = activePanels.filter(p => p.type !== 'notification' && p.animationState !== 'exiting');
       // 🔥 合并侧边面板和内容面板到统一导航序列
       const allNavigable = [
         ...sidePanels.filter(p => p.animationState !== 'exiting').map(p => ({ id: p.id, source: 'side' as const })),
@@ -682,14 +730,14 @@ export const useAppStore = create<AppStore>((set, get) => {
           }
           return;
         }
-        const prevIdx = (dockSelectedIndex - 1 + DOCK_APP_IDS_INTERNAL.length) % DOCK_APP_IDS_INTERNAL.length;
+        const prevIdx = (dockSelectedIndex - 1 + DOCK_APP_IDS.length) % DOCK_APP_IDS.length;
         set({ dockSelectedIndex: prevIdx });
       }
     },
 
     handleRightClick: () => {
       const { interactionMode, focusedPanelId, activePanels, sidePanels, focusedSidePanelId, dockSelectedIndex, dockActiveApp } = get();
-      const contentPanels = activePanels.filter(p => p.type !== 'notification');
+      const contentPanels = activePanels.filter(p => p.type !== 'notification' && p.animationState !== 'exiting');
       const allNavigable = [
         ...sidePanels.filter(p => p.animationState !== 'exiting').map(p => ({ id: p.id, source: 'side' as const })),
         ...contentPanels.map(p => ({ id: p.id, source: 'ar' as const })),
@@ -751,7 +799,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           }
           return;
         }
-        const nextIdx = (dockSelectedIndex + 1) % DOCK_APP_IDS_INTERNAL.length;
+        const nextIdx = (dockSelectedIndex + 1) % DOCK_APP_IDS.length;
         set({ dockSelectedIndex: nextIdx });
       }
     },
@@ -759,7 +807,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     // 🔥 上滑手势 ▲ - 确认/打开/展开（支持侧边面板 + Dock 浏览）
     handleSwipeUp: () => {
       const { interactionMode, focusedPanelId, focusedSidePanelId, activePanels, sidePanels, dockSelectedIndex, dockActiveApp } = get();
-      const contentPanels = activePanels.filter(p => p.type !== 'notification');
+      const contentPanels = activePanels.filter(p => p.type !== 'notification' && p.animationState !== 'exiting');
       const allNavigable = [
         ...sidePanels.filter(p => p.animationState !== 'exiting').map(p => ({ id: p.id, source: 'side' as const })),
         ...contentPanels.map(p => ({ id: p.id, source: 'ar' as const })),
@@ -886,9 +934,10 @@ export const useAppStore = create<AppStore>((set, get) => {
           }
           return;
         }
-        const appId = DOCK_APP_IDS_INTERNAL[dockSelectedIndex];
+        const appId = DOCK_APP_IDS[dockSelectedIndex];
         if (appId) {
-          set({ dockActiveApp: appId });
+          if (appId === 'schedule' && get().scheduleSource === 'local') get().syncDay();
+          get().setDockActiveApp(appId);
         }
       }
     },
@@ -909,7 +958,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             get().dismissPanel(focusedPanelId);
           }
           // 检查剩余可导航面板
-          const contentPanels = get().activePanels.filter(p => p.type !== 'notification');
+          const contentPanels = get().activePanels.filter(p => p.type !== 'notification' && p.animationState !== 'exiting');
           const remainingSide = get().sidePanels.filter(p => p.animationState !== 'exiting');
           const allRemaining = [...remainingSide, ...contentPanels];
           if (allRemaining.length === 0) {
@@ -920,6 +969,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             const next = allRemaining[0];
             const isSide = remainingSide.some(p => p.id === next.id);
             set({
+              interactionMode: 'panel_select',
               focusedPanelId: isSide ? null : next.id,
               focusedSidePanelId: isSide ? next.id : null,
             });
@@ -931,7 +981,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           // 🔥 特性一: 如果已展开且有滚动偏移，先向下滚动回去
           const scrollOff = get().focusedPanelScrollOffset;
           if (panel && panel.expanded && scrollOff > 0) {
-            get().scrollFocusedPanel('down');
+            set({focusedPanelScrollOffset: 0});
             return;
           }
           // 收起侧边面板
@@ -957,7 +1007,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           const panel = activePanels.find(p => p.id === focusedPanelId);
           const scrollOff = get().focusedPanelScrollOffset;
           if (panel && panel.expanded && scrollOff > 0) {
-            get().scrollFocusedPanel('down');
+            set({focusedPanelScrollOffset: 0});
             return;
           }
           if (panel) {
@@ -967,7 +1017,7 @@ export const useAppStore = create<AppStore>((set, get) => {
               ),
               focusedPanelScrollOffset: 0,
             }));
-            const contentPanels = activePanels.filter(p => p.type !== 'notification');
+            const contentPanels = activePanels.filter(p => p.type !== 'notification' && p.animationState !== 'exiting');
             const allNav = [...sidePanels.filter(p => p.animationState !== 'exiting'), ...contentPanels];
             if (allNav.length > 1) {
               set({ interactionMode: 'panel_select' });
@@ -986,7 +1036,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         // 🔥 沉浸模式下滑：有滚动偏移先滚回，否则退出沉浸模式
         const immScrollOff = get().focusedPanelScrollOffset;
         if (immScrollOff > 0) {
-          get().scrollFocusedPanel('down');
+          set({focusedPanelScrollOffset: 0});
         } else {
           get().exitImmersiveMode();
         }
@@ -1047,7 +1097,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       });
 
       // 🔥 使用 ReAct 推理链 (带超时保护)
-      const historyForReAct = get().agentChatHistory.slice(-8).map(
+      const historyForReAct = get().agentChatHistory.filter(m => !m.local).slice(-8).map(
         m => ({ role: m.role as 'user' | 'agent', text: m.text })
       );
 
@@ -1142,7 +1192,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
       // 同侧最多 2 个面板
       const sameSidePanels = sidePanels.filter(p => p.payload.side === payload.side && p.animationState !== 'exiting');
-      if (sameSidePanels.length >= 2) {
+      if (sameSidePanels.length >= 2 && !sameSidePanels.some(p => p.id === payload.panelId)) {
         // 关闭最旧的
         const oldest = sameSidePanels[0];
         get().dismissSidePanel(oldest.id);
@@ -1161,8 +1211,6 @@ export const useAppStore = create<AppStore>((set, get) => {
         return;
       }
 
-      // 🔥 空间悬停：弹出时自动锁定当前设备朝向为锚点
-      const currentOrientation = get()._currentOrientation;
       const newPanel: SidePanel = {
         id: payload.panelId,
         side: payload.side,
@@ -1172,11 +1220,6 @@ export const useAppStore = create<AppStore>((set, get) => {
         selected: false,
         animationState: 'entering',
         createdAt: Date.now(),
-        spatialAnchor: {
-          orientation: { ...currentOrientation },
-          screenX: 50,
-          screenY: 50,
-        },
       };
 
       // 自动关闭定时器
@@ -1262,16 +1305,11 @@ export const useAppStore = create<AppStore>((set, get) => {
       set({ spatialHoverEnabled: next });
     },
 
-    // 🔥 更新当前设备朝向（由 useSpatialHover Hook 驱动）
-    updateCurrentOrientation: (orientation) => {
-      set({ _currentOrientation: orientation });
-    },
-
     // 🔥 特性一: panel_focus 模式下的滚动偏移控制
     scrollFocusedPanel: (direction: 'up' | 'down') => {
       set((state) => {
         const delta = direction === 'up' ? -80 : 80;
-        return { focusedPanelScrollOffset: state.focusedPanelScrollOffset + delta };
+        return { focusedPanelScrollOffset: Math.max(0, state.focusedPanelScrollOffset + delta) };
       });
     },
 
@@ -1351,6 +1389,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     showDock: () => set({ dockVisible: true, dockUserHidden: false }),
     hideDock: () => set({ dockVisible: false, dockActiveApp: null }),
     setDockActiveApp: (appId: string | null) => {
+      if (appId !== null && !DOCK_APP_IDS.some(id => id === appId)) return;
       set((s) => ({
         dockActiveApp: appId,
         dockVisible: appId ? true : s.dockVisible,
@@ -1361,11 +1400,22 @@ export const useAppStore = create<AppStore>((set, get) => {
       }));
     },
     updateDockBadge: (appId: string, count: number) => {
+      if (!DOCK_APP_IDS.some(id => id === appId) || !Number.isFinite(count)) return;
       set((s) => ({ dockBadges: { ...s.dockBadges, [appId]: count } }));
     },
     updateDockAppContent: (appId: string, items: Array<{ icon: string; title: string; subtitle: string }>) => {
-      console.log(`[Store] 🔥 Dock App「${appId}」内容更新: ${items.length}项`);
-      set((s) => ({ dockAppContents: { ...s.dockAppContents, [appId]: items } }));
+      if (!DOCK_APP_IDS.some(id => id === appId) || !Array.isArray(items)) return;
+      const rows = items.filter(item => typeof item?.title === 'string').map(item => ({
+        icon: typeof item.icon === 'string' ? item.icon : '',
+        title: item.title,
+        subtitle: typeof item.subtitle === 'string' ? item.subtitle : '',
+      }));
+      set((s) => ({
+        dockAppContents: { ...s.dockAppContents, [appId]: rows },
+        scheduleSource: appId === 'schedule' ? 'agent' : s.scheduleSource,
+        previousAgenda: appId === 'schedule' ? undefined : s.previousAgenda,
+        _dockAppOptionIndex: appId === s.dockActiveApp ? 0 : s._dockAppOptionIndex,
+      }));
     },
     enterDockBrowse: () => {
       set({ interactionMode: 'dock_browse' as InteractionMode, dockVisible: true, dockSelectedIndex: 0, dockActiveApp: null, dockUserHidden: false });
@@ -1381,332 +1431,6 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
   };
 });
-
-// ============================================================
-// 🔥 缺陷四修复: 推理内容对比 - 避免相同内容重复 set 导致 React 重渲染闪烁
-// ============================================================
-
-/** 上一次推理内容指纹 (用于防抖) */
-let _lastReasoningsFingerprint = '';
-
-/**
- * 仅在推理内容真正变化时才更新 state，避免 React 无意义重渲染
- */
-function maybeUpdateReasonings(
-  set: any,
-  _get: () => AppStore,
-  reasonings: Array<{ sourceId: string; text: string; timestamp: number }>
-): void {
-  // 构建指纹：sourceId+text 的组合（忽略 timestamp 变化）
-  const fingerprint = reasonings.map(r => `${r.sourceId}:${r.text}`).join('|');
-  if (fingerprint === _lastReasoningsFingerprint) return; // 内容没变，不更新
-  _lastReasoningsFingerprint = fingerprint;
-
-  set({
-    agentReasonings: reasonings,
-    agentReasoning: reasonings.length > 0 ? reasonings[0].text : null,
-  });
-}
-
-// ============================================================
-// 🔥 轻量位置更新 - 相同检测结果时只更新 pose，不重建面板
-// ============================================================
-
-function applyPositionUpdate(
-  set: any,
-  get: () => AppStore,
-  decisions: AgentDecision[],
-  detections: QRDetection[],
-  frameWidth: number,
-  frameHeight: number
-) {
-  const state = get();
-
-  // 只处理设备和空间留言决策
-  const contentDecisions = decisions.filter(d =>
-    d.type === 'show_device_panel' || d.type === 'show_spatial_messages'
-  );
-
-  let hasChange = false;
-  const updatedPanels = state.activePanels.map((panel) => {
-    if (panel.type === 'notification') return panel;
-
-    const key = getPanelKey(panel);
-    const matchingDecision = contentDecisions.find(d => getDecisionKey(d) === key);
-    if (!matchingDecision) return panel;
-
-    const { pose, detection } = getPoseAndDetection(matchingDecision, detections, frameWidth, frameHeight);
-    if (!pose) return { ...panel, data: matchingDecision };
-
-    const scale = detection
-      ? calculatePanelScale(detection.size, frameWidth, getPhysicalSizeFromDetection(detection))
-      : panel.scale;
-
-    hasChange = true;
-    return {
-      ...panel,
-      position: { x: pose.screenPosition.x * 100, y: pose.screenPosition.y * 100 },
-      rotation: { x: pose.panelRotationX, y: pose.panelRotationY, z: 0 },
-      scale,
-      data: matchingDecision,
-      animationState: 'idle' as const,
-    };
-  });
-
-  if (hasChange) {
-    set({ activePanels: updatedPanels });
-  }
-}
-
-// ============================================================
-// 核心面板逻辑 - 共享的 applyDecisions
-// processDetections 和 refreshPanelsFromAI 都用这个
-// ============================================================
-
-function applyDecisions(
-  set: any,
-  get: () => AppStore,
-  decisions: AgentDecision[],
-  detections: QRDetection[],
-  frameWidth: number,
-  frameHeight: number
-) {
-  const state = get();
-
-  // 🔥 过滤: 只处理设备和空间留言决策，notification 不走这个管道
-  // notification 只通过 onProactivePush 推送系统管理（有 8 秒自动消失）
-  const contentDecisions = decisions.filter(d =>
-    d.type === 'show_device_panel' || d.type === 'show_spatial_messages'
-  );
-
-  // 🔥 关键修复：把通知面板从 activePanels 中分离出来
-  // 通知面板由推送系统独立管理，不参与 decision 重建
-  const notificationPanels = state.activePanels.filter(p => p.type === 'notification');
-  const nonNotificationPanels = state.activePanels.filter(p => p.type !== 'notification');
-
-  const newContentPanels: ARPanel[] = contentDecisions.map((decision) => {
-    const existingPanel = nonNotificationPanels.find(
-      (p) => getPanelKey(p) === getDecisionKey(decision)
-    );
-
-    if (existingPanel) {
-      return updatePanelFromDecision(existingPanel, decision, detections, frameWidth, frameHeight);
-    }
-    return createPanelFromDecision(decision, detections, frameWidth, frameHeight);
-  });
-
-  // 🔥 缺陷五修复: 交互模式下仅保留正在聚焦的面板（不锁定全部面板）
-  // 退出聚焦后面板可以快速消失
-  const { interactionMode: currentMode, focusedPanelId: currentFocusId } = get();
-  let finalContentPanels = newContentPanels;
-
-  if (currentMode === 'panel_select' || currentMode === 'panel_focus') {
-    const newKeys = new Set(newContentPanels.map(getPanelKey));
-    // 只保留当前正在聚焦的面板（不是所有旧面板）
-    const lockedPanels = nonNotificationPanels.filter(p => {
-      if (newKeys.has(getPanelKey(p))) return false;
-      // 只保留正在聚焦的那个面板
-      return p.id === currentFocusId;
-    });
-
-    if (lockedPanels.length > 0) {
-      finalContentPanels = [...newContentPanels, ...lockedPanels];
-    }
-  }
-
-  // 合并：内容面板 + 通知面板（通知面板最多保留 3 个）
-  const cappedNotifications = notificationPanels.slice(-3);
-  const newPanels = [...finalContentPanels, ...cappedNotifications];
-
-  // 如果有新内容面板出现且处于待机状态，显示 agent 建议
-  const oldKeys = new Set(nonNotificationPanels.map(getPanelKey));
-  const hasNew = finalContentPanels.some((p) => !oldKeys.has(getPanelKey(p)));
-
-  const updates: Record<string, any> = { activePanels: newPanels };
-
-  // 🔥 缺陷四修复: 使用防抖对比，避免推理文字无意义闪烁
-  const reasonings = state.agent.getDecisionEngine().getAllReasonings();
-  if (reasonings.length > 0) {
-    maybeUpdateReasonings(set, get, reasonings);
-  }
-
-  if (hasNew && state.interactionMode === 'idle' && finalContentPanels.length > 0) {
-    const newestPanel = finalContentPanels[finalContentPanels.length - 1];
-    const hintText = newestPanel.type === 'device'
-      ? '检测到设备，◀▶选择 ▲打开'
-      : newestPanel.type === 'spatial_message'
-      ? '发现空间留言，◀▶选择 ▲打开'
-      : '收到通知';
-    updates.agentHint = hintText;
-  }
-
-  // 只有内容面板全消失时才重置交互状态（通知面板不影响）
-  if (finalContentPanels.length === 0 && state.interactionMode !== 'idle') {
-    // 如果还有通知面板，不重置
-    if (notificationPanels.length === 0) {
-      updates.interactionMode = 'idle';
-      updates.focusedPanelId = null;
-      updates.agentHint = null;
-    }
-  }
-
-  if (state.focusedPanelId && !newPanels.find((p) => p.id === state.focusedPanelId)) {
-    updates.focusedPanelId = null;
-    updates.interactionMode = 'idle';
-  }
-
-  set(updates);
-}
-
-// ---- Helpers ----
-
-function getPanelKey(panel: ARPanel): string {
-  if (panel.type === 'device') {
-    const payload = panel.data.payload as { device: { id: string } };
-    return `device_${payload.device.id}`;
-  }
-  if (panel.type === 'spatial_message') {
-    const payload = panel.data.payload as { anchorQrId: string };
-    return `spatial_${payload.anchorQrId}`;
-  }
-  return panel.id;
-}
-
-function getDecisionKey(decision: AgentDecision): string {
-  if (decision.type === 'show_device_panel') {
-    const payload = decision.payload as { device: { id: string } };
-    return `device_${payload.device.id}`;
-  }
-  if (decision.type === 'show_spatial_messages') {
-    const payload = decision.payload as { anchorQrId: string };
-    return `spatial_${payload.anchorQrId}`;
-  }
-  return '';
-}
-
-function createPanelFromDecision(
-  decision: AgentDecision,
-  detections: QRDetection[],
-  frameWidth: number,
-  frameHeight: number
-): ARPanel {
-  const { pose, detection } = getPoseAndDetection(decision, detections, frameWidth, frameHeight);
-  const scale = detection
-    ? calculatePanelScale(detection.size, frameWidth, getPhysicalSizeFromDetection(detection))
-    : 1;
-
-  // 🔥 空间悬停：锁定当前设备朝向为锚点
-  const currentOrientation = useAppStore.getState()._currentOrientation;
-  const screenX = pose ? pose.screenPosition.x * 100 : 50;
-  const screenY = pose ? pose.screenPosition.y * 100 : 50;
-
-  return {
-    id: uuid(),
-    type: decision.type === 'show_device_panel'
-      ? 'device'
-      : decision.type === 'show_spatial_messages'
-      ? 'spatial_message'
-      : 'notification',
-    expanded: false,
-    position: pose
-      ? {
-          x: pose.screenPosition.x * 100,
-          y: pose.screenPosition.y * 100,
-        }
-      : { x: 50, y: 50 },
-    rotation: pose
-      ? { x: pose.panelRotationX, y: pose.panelRotationY, z: 0 }
-      : { x: 0, y: 0, z: 0 },
-    scale,
-    data: decision,
-    animationState: 'entering',
-    spatialAnchor: {
-      orientation: { ...currentOrientation },
-      screenX,
-      screenY,
-    },
-  };
-}
-
-function updatePanelFromDecision(
-  existing: ARPanel,
-  decision: AgentDecision,
-  detections: QRDetection[],
-  frameWidth: number,
-  frameHeight: number
-): ARPanel {
-  const { pose, detection } = getPoseAndDetection(decision, detections, frameWidth, frameHeight);
-
-  if (!pose) return { ...existing, data: decision };
-
-  const scale = detection
-    ? calculatePanelScale(detection.size, frameWidth, getPhysicalSizeFromDetection(detection))
-    : existing.scale;
-
-  return {
-    ...existing,
-    position: {
-      x: pose.screenPosition.x * 100,
-      y: pose.screenPosition.y * 100,
-    },
-    rotation: {
-      x: pose.panelRotationX,
-      y: pose.panelRotationY,
-      z: 0,
-    },
-    scale,
-    data: decision,
-    animationState: 'idle',
-  };
-}
-
-function getPhysicalSizeFromDetection(detection: QRDetection): number {
-  const protocol = parseQRProtocol(detection.data);
-  return getPhysicalSize(protocol);
-}
-
-function getPoseAndDetection(
-  decision: AgentDecision,
-  detections: QRDetection[],
-  frameWidth: number,
-  frameHeight: number
-): { pose: ReturnType<typeof calculatePose> | null; detection: QRDetection | null } {
-  let targetQR: string | undefined;
-
-  if (decision.type === 'show_device_panel') {
-    const payload = decision.payload as { device: { qrData: string } };
-    targetQR = payload.device.qrData;
-  } else if (decision.type === 'show_spatial_messages') {
-    const payload = decision.payload as { anchorQrId: string };
-    for (const det of detections) {
-      const protocol = parseQRProtocol(det.data);
-      if (protocol.type === 'spatial' && protocol.id === payload.anchorQrId) {
-        const physicalSize = getPhysicalSize(protocol);
-        return { pose: calculatePose(det, frameWidth, frameHeight, physicalSize), detection: det };
-      }
-    }
-  }
-
-  if (targetQR) {
-    const det = detections.find((d) => d.data === targetQR);
-    if (det) {
-      const protocol = parseQRProtocol(det.data);
-      const physicalSize = getPhysicalSize(protocol);
-      return { pose: calculatePose(det, frameWidth, frameHeight, physicalSize), detection: det };
-    }
-  }
-
-  return { pose: null, detection: null };
-}
-
-// ============================================================
-// 🔥 Agent 对话已升级为 ReAct 推理链
-// 旧的 callAgentChatLLM 已被 ARClaw.chat() 替代
-// ============================================================
-
-// ============================================================
-// 🔥 缺陷二: 从对话中提取用户意图/偏好存入记忆系统
-// ============================================================
 
 function extractAndStoreUserIntent(
   memorySystem: import('../agent/memory-system').MemorySystem,

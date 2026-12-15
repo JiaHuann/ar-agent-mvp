@@ -28,7 +28,7 @@ export function parseQRProtocol(raw: string): QRProtocol {
     });
   }
 
-  if (type === 'device' || type === 'spatial') {
+  if ((type === 'device' || type === 'spatial') && id?.trim() && pathPart === type + '/' + id && !Object.prototype.hasOwnProperty.call(Object.prototype, id)) {
     return { type, id: id || '', params, raw };
   }
 
@@ -42,8 +42,8 @@ export function parseQRProtocol(raw: string): QRProtocol {
 export function getPhysicalSize(protocol: QRProtocol): number {
   const sizeStr = protocol.params.size;
   if (sizeStr) {
-    const parsed = parseFloat(sizeStr);
-    if (!isNaN(parsed) && parsed > 0) {
+    const parsed = Number(sizeStr);
+    if (Number.isFinite(parsed) && parsed > 0) {
       return parsed / 100; // size 参数单位是 cm，转换为 m
     }
   }

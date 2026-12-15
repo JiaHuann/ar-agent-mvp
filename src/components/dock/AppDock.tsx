@@ -1,17 +1,6 @@
-import React from 'react';
+import React, { useRef, useEffect } from 'react';
 import { useAppStore, DOCK_APP_IDS } from '../../store';
 import './AppDock.css';
-
-/**
- * 🔥 应用 Dock 栏（纯模拟键交互，无触屏点击）
- * 
- * 所有操作通过 L/R/U/D 模拟键进行：
- * - idle 时 L/R → 进入 dock_browse 模式
- * - dock_browse 时 L/R → 切换高亮 App
- * - dock_browse 时 U → 打开高亮 App 的卡片
- * - dock_browse 时 D → 关闭卡片 / 退出 Dock
- * - Agent 可通过 dock_control Tool 全权控制
- */
 
 interface DockApp {
   id: string;
@@ -90,28 +79,26 @@ export const AppDock: React.FC = () => {
   // 当前高亮的 App ID
   const highlightedAppId = isDockBrowse ? DOCK_APP_IDS[dockSelectedIndex] : null;
 
+  if (!dockVisible) return null;
   return (
     <>
-      {/* 🔥 Dock 状态提示（dock_browse 模式时显示操作提示） */}
-      {isDockBrowse && !dockActiveApp && (
-        <div className="dock-browse-hint">
-          <span className="dock-hint-text">◀▶ 切换应用 · ▲ 打开 · ▼ 退出</span>
-        </div>
-      )}
-      {isDockBrowse && dockActiveApp && (
-        <div className="dock-browse-hint">
-          <span className="dock-hint-text">◀▶ 选项 · ▲ 确认 · ▼ 关闭 · 长按▲ 沉浸</span>
-        </div>
-      )}
-
-      {/* Dock 主体 */}
-      <div className={`app-dock ${dockVisible ? 'dock-visible' : 'dock-hidden'}`}>
+      {isDockBrowse && !dockActiveApp &&
+        <div className="dock-browse-hint">◀ ▶ 切换应用 ▲ 打开 ▼ 退出</div>}
+      <div className={`app-dock dock-visible ${interactionMode === 'panel_immersive' ? 'dock-immersive' : ''}`}>
         {/* 所有 App 水平排列 */}
         <div className="dock-apps-row">
-          {DOCK_APPS.map((app) => (
+          {DOCK_APPS.map((app, index) => (
             <DockIcon
               key={app.id}
               app={app}
+              onSelect={() => {
+                const store = useAppStore.getState();
+                if (dockActiveApp === app.id) return store.exitDockBrowse();
+                store.enterDockBrowse();
+                useAppStore.setState({dockSelectedIndex: index, focusedPanelId: null, focusedSidePanelId: null});
+                if (app.id === 'schedule' && store.scheduleSource === 'local') store.syncDay();
+                store.setDockActiveApp(app.id);
+              }}
               badge={getBadge(app)}
               isActive={dockActiveApp === app.id}
               isHighlighted={highlightedAppId === app.id}
@@ -131,23 +118,24 @@ export const AppDock: React.FC = () => {
   );
 };
 
-/** Dock 图标（纯展示，无点击，SVG outline 图标） */
+/** Dock 图标（方向键与指针共享选中态） */
 const DockIcon: React.FC<{
   app: DockApp;
   badge: number;
   isActive: boolean;
   isHighlighted: boolean;
   isDockBrowse: boolean;
-}> = ({ app, badge, isActive, isHighlighted, isDockBrowse }) => {
+  onSelect: () => void;
+}> = ({ app, badge, isActive, isHighlighted, isDockBrowse, onSelect }) => {
   // 🔥 缺陷四: 图标颜色随状态变化
   const iconColor = isHighlighted
-    ? 'rgba(84, 160, 255, 0.95)'
+    ? 'var(--mint)'
     : isActive
-      ? 'rgba(84, 160, 255, 0.8)'
-      : 'rgba(255, 255, 255, 0.6)';
+      ? 'var(--mint)'
+      : '#dbe6ef';
 
   return (
-    <div
+    <button onClick={onSelect} aria-pressed={isActive}
       className={`dock-icon ${isActive ? 'dock-icon-active' : ''} ${isHighlighted ? 'dock-icon-highlighted' : ''} ${isDockBrowse ? 'dock-browsing' : ''}`}
     >
       <span className="dock-icon-svg">
@@ -159,29 +147,65 @@ const DockIcon: React.FC<{
       <span className="dock-icon-name">{app.name}</span>
       {/* 高亮指示器 */}
       {isHighlighted && <span className="dock-highlight-ring" />}
-    </div>
+    </button>
   );
 };
 
-/** App 弹出卡片（纯展示，无关闭按钮点击） */
+/** App 弹出卡片（键盘与触摸共用） */
 const DockAppCard: React.FC<{
   app: DockApp;
 }> = ({ app }) => {
   // 🔥 优先使用 Agent 动态更新的内容，否则用默认 mock
   const dockAppContents = useAppStore((s) => s.dockAppContents);
   const agentMode = useAppStore((s) => s.agentMode);
-  const modePreview = useAppStore((s) => (s as any)._modePreview);
-  const optionIndex = useAppStore((s) => (s as any)._dockAppOptionIndex);
+  const modePreview = useAppStore((s) => s._modePreview);
+  const optionIndex = useAppStore((s) => s._dockAppOptionIndex);
   const dynamicContent = dockAppContents[app.id];
+  const source = useAppStore(s => s.scheduleSource);
+  const switchDay = useAppStore(s => s.toggleExampleDay);
+  const returnTitle = useAppStore(s => s.previousAgenda ? '返回日程' : '返回今天');
+  const lookup = useAppStore(s => s.querySchedule);
+  const close = useAppStore(s => s.exitDockBrowse);
+  const selected = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    selected.current?.scrollIntoView({block: 'nearest'});
+  }, [optionIndex, app.id]);
+
+  if (app.id === 'schedule') {
+    const sample = source === 'sample';
+    return (
+      <section className="dock-app-card agenda" aria-label="日程卡片">
+        <div className="dock-card-header">
+          <DockSvgIcon name="calendar" size={18} color="var(--mint)" />
+          <strong>{sample ? '示例日程' : source === 'agent' ? '日程' : '今日日程'}</strong>
+          <button className="switch-day" onClick={switchDay}>{sample ? returnTitle : '查看示例'}</button>
+          <button className="dock-close" aria-label="关闭日程" onClick={close}>×</button>
+        </div>
+        <div className="dock-card-body">
+          {dynamicContent?.length ? dynamicContent.map((row,i) => (
+            <button key={i} ref={optionIndex === i ? selected : undefined}
+              className={`agenda-row ${optionIndex === i ? 'current' : ''}`}
+              onClick={() => lookup(i)}>
+              <span className="agenda-time">{row.icon}</span>
+              <span><strong>{row.title}</strong><small>{row.subtitle}</small></span>
+              <span className="row-open">›</span>
+            </button>
+          )) : <div className="agenda-empty">今天暂无日程。点「查看示例」体验本地查询。</div>}
+        </div>
+        {Boolean(dynamicContent?.length) && <div className="agenda-help">点选日程查时间和地点 · ▲ 固定到侧边</div>}
+      </section>
+    );
+  }
+
 
   // 🔥 mode App 使用特殊卡片
   if (app.id === 'mode') {
     return (
       <div className="dock-app-card">
         <div className="dock-card-header">
-          <span className="dock-card-icon">{app.icon}</span>
+          <DockSvgIcon name={app.icon} color="var(--mint)" size={18} />
           <span className="dock-card-title">Agent 模式</span>
-          <span className="dock-card-hint">▼ 关闭</span>
+          <button className="dock-close" aria-label="关闭" onClick={close}>×</button>
         </div>
         <div className="dock-card-body">
           <ModeCardItem
@@ -222,12 +246,12 @@ const DockAppCard: React.FC<{
   return (
     <div className="dock-app-card">
       <div className="dock-card-header">
-        <span className="dock-card-icon">{app.icon}</span>
+        <DockSvgIcon name={app.icon} color="var(--mint)" size={18} />
         <span className="dock-card-title">{app.name}</span>
         {dynamicContent && dynamicContent.length > 0 && (
-          <span className="dock-card-live-badge">LIVE</span>
+          <span className="dock-card-live-badge">已更新</span>
         )}
-        <span className="dock-card-hint">▼ 关闭</span>
+        <button className="dock-close" aria-label="关闭" onClick={close}>×</button>
       </div>
       <div className="dock-card-body">
         {content.map((item, i) => (

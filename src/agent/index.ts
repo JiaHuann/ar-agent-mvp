@@ -111,6 +111,7 @@ export class ARClaw {
 
   // 🔥 视觉扫描系统
   /** 视觉扫描定时器 */
+  private firstScanTimer: ReturnType<typeof setTimeout> | null = null;
   private visionScanTimer: ReturnType<typeof setInterval> | null = null;
   /** 视觉扫描间隔 (ms) - 60秒 */
   private readonly VISION_SCAN_INTERVAL = 60_000;
@@ -441,6 +442,9 @@ export class ARClaw {
             if (p.todo_id && p.updates) userInfoService.updateTodo(p.todo_id, p.updates);
             break;
         }
+        if (['add_schedule', 'remove_schedule', 'update_schedule'].includes(p.action)) {
+          this.onDockControl?.({action: 'sync_schedule'});
+        }
         break;
       }
 
@@ -579,8 +583,15 @@ export class ARClaw {
    * 🔥 注册视觉扫描截图回调
    * 由 CameraView 注册，Agent 每 60s 调用此回调获取摄像头截图
    */
-  registerCaptureFrame(callback: CaptureFrameCallback): void {
+  registerCaptureFrame(callback: CaptureFrameCallback | null): void {
     this.captureFrameCallback = callback;
+    if (!callback) {
+      if (this.firstScanTimer) clearTimeout(this.firstScanTimer);
+      if (this.visionScanTimer) clearInterval(this.visionScanTimer);
+      this.firstScanTimer = null;
+      this.visionScanTimer = null;
+      return;
+    }
     // 注册后启动视觉扫描循环
     this.startVisionScanLoop();
   }
@@ -614,7 +625,7 @@ export class ARClaw {
   }
 
   /**
-   * 🔥 主处理流程 - 每帧调用 (多信号融合版)
+   * 🔥 主处理流程 - 每次解码完成后调用 (多信号融合版)
    * 
    * 输入: QR码检测结果
    * 输出: Agent决策列表
@@ -723,10 +734,7 @@ export class ARClaw {
       clearInterval(this.proactiveTimer);
       this.proactiveTimer = null;
     }
-    if (this.visionScanTimer) {
-      clearInterval(this.visionScanTimer);
-      this.visionScanTimer = null;
-    }
+    this.registerCaptureFrame(null);
     await this.contextEngine.stop();
   }
 
@@ -738,7 +746,7 @@ export class ARClaw {
     console.log('[ARClaw] 👁️ 启动视觉扫描循环 (每60s)');
 
     // 延迟 10s 后第一次扫描
-    setTimeout(() => {
+    this.firstScanTimer = setTimeout(() => {
       this.performVisionScan();
     }, 10_000);
 

@@ -128,6 +128,7 @@ const DebugSkillsView: React.FC<{ agent: any }> = ({ agent }) => {
 };
 
 export const Settings: React.FC = () => {
+  const [locationStatus, setLocationStatus] = useState('请求定位权限');
   const [testResult, setTestResult] = useState<string>('');
   const [testing, setTesting] = useState(false);
   const [tab, setTab] = useState<'settings' | 'debug'>('settings');
@@ -387,6 +388,12 @@ export const Settings: React.FC = () => {
 
           <DebugSection title="物理上下文 (PhysicalContext)" icon="🌍">
             <KV label="GPS" value={physCtx.location ? `${physCtx.location.latitude.toFixed(4)}, ${physCtx.location.longitude.toFixed(4)}` : '无'} />
+            {!physCtx.location && <button className="location-opt-in" disabled={locationStatus === '定位中…'}
+              onClick={async () => {
+                setLocationStatus('定位中…');
+                const located = await contextEngine.requestLocation();
+                setLocationStatus(located ? '已授权' : '定位不可用，点此重试');
+              }}>{locationStatus}</button>}
             <KV label="地址" value={physCtx.location?.address || '—'} />
             <KV label="时段" value={physCtx.timeOfDay} />
             <KV label="时区" value={physCtx.timezone} />

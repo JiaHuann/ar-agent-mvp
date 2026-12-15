@@ -7,43 +7,18 @@
  * - 关键信息一眼可见
  * ============================================================ */
 
-/* ---- 基础毛玻璃面板 ---- */
+
 .glass-panel {
-  background: rgba(15, 15, 30, 0.20);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  padding: 8px 10px;
-  color: #fff;
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
-  /* 🔥 缩小面板尺寸 - AR眼镜视野中面板不能太大 */
-  min-width: 140px;
-  max-width: 220px;
-  box-shadow:
-    0 4px 20px rgba(0, 0, 0, 0.35),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.05);
-  position: relative;
-  cursor: pointer;
-  user-select: none;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  background:var(--surface); backdrop-filter:blur(18px) saturate(125%);
+  border:1px solid var(--line); border-radius:17px; box-shadow:var(--shadow);
+  color:white; padding:14px 16px; width:192px; position:relative;
+  cursor:pointer; user-select:none; font-variant-numeric:tabular-nums;
 }
-
-.glass-panel:hover {
-  border-color: rgba(255, 255, 255, 0.2);
-  box-shadow:
-    0 6px 32px rgba(0, 0, 0, 0.45),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-
-.glass-panel.expanded {
-  max-width: 260px;
-  min-width: 200px;
-  max-height: 55vh;
-  overflow-y: auto;
-  cursor: default;
-}
-
+.glass-panel.expanded { width:min(304px, calc(100vw - 84px)); max-height:65dvh; overflow:auto; scrollbar-width:thin; cursor:default }
+.climate-readout { display:flex; align-items:center; justify-content:space-between; background:#86fbe00d; border:1px solid #78ffe51f; border-radius:13px; margin:12px 0 8px; padding:10px 16px; font-size:11px; color:var(--muted) }
+.climate-readout strong { font-size:28px; line-height:1.2; display:block; color:white; margin-top:4px }
+.climate-readout div:last-child strong { color:var(--mint) }
+.climate-readout>span { font-size:19px; color:var(--mint) }
 /* 告警边框效果 */
 .glass-panel.alert-critical {
   border-color: rgba(255, 71, 87, 0.5);
@@ -62,13 +37,13 @@
 /* ---- 关闭按钮 ---- */
 .panel-close {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 10px;
+  right: 10px;
   background: rgba(255, 255, 255, 0.1);
   border: none;
   color: rgba(255, 255, 255, 0.6);
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   font-size: 9px;
   cursor: pointer;
@@ -96,32 +71,32 @@
 }
 
 .device-icon {
-  font-size: 20px;
+  color:var(--mint);
+  font-size: 24px;
   line-height: 1;
 }
 
 .device-info {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  display:flex; align-items:center; gap:7px;
 }
 
 .device-name {
-  font-size: 12px;
+  max-width:130px; overflow-wrap:anywhere; font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.2px;
 }
 
-.device-status-dot {
-  font-size: 9px;
+.device-status-dot { color:#fdbd9f; font-size:10px; }
+.device-status-dot[data-online="true"] { color:var(--mint);
 }
 
 /* 快速指标条 */
 .metrics-bar {
+  margin:10px 0;
   display: flex;
   align-items: center;
   gap: 3px;
-  font-size: 11px;
+  font-size: 13px;
   color: rgba(255, 255, 255, 0.8);
   flex-wrap: wrap;
 }
@@ -179,9 +154,10 @@
 
 /* 展开提示 */
 .expand-hint {
+  border-top:1px solid var(--line); padding-top:7px;
   text-align: center;
-  font-size: 9px;
-  color: rgba(255, 255, 255, 0.3);
+  font-size: 11px;
+  color: var(--muted);
   margin-top: 3px;
 }
 
@@ -196,8 +172,8 @@
 .metric-row {
   display: flex;
   justify-content: space-between;
-  font-size: 10px;
-  padding: 2px 0;
+  font-size: 12px;
+  padding: 4px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
@@ -267,7 +243,7 @@
 
 .spatial-icon {
   font-size: 18px;
-  animation: float 3s ease-in-out infinite;
+  color: var(--mint);
 }
 
 @keyframes float {
@@ -282,12 +258,12 @@
 }
 
 .spatial-count {
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .spatial-latest {
-  font-size: 9px;
+  font-size: 11px;
   color: rgba(255, 255, 255, 0.5);
 }
 
@@ -316,7 +292,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 50vh;
+  max-height: none;
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -347,7 +323,7 @@
 }
 
 .message-content {
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.5;
   color: rgba(255, 255, 255, 0.9);
   margin-bottom: 6px;
