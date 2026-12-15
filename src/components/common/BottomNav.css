@@ -1,61 +1,13 @@
-/* 横屏模式: 导航在左侧竖排 */
 .bottom-nav {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  width: 56px;
-  padding: env(safe-area-inset-top, 8px) 0 env(safe-area-inset-bottom, 8px) env(safe-area-inset-left, 0);
-  background: rgba(10, 10, 20, 0.50);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
-  z-index: 100;
-  gap: 8px;
+  position:fixed; inset:0 auto 0 0; width:56px; z-index:80;
+  display:flex; flex-direction:column; gap:6px; justify-content:center; align-items:center;
+  background:rgba(8,20,30,.79); border-right:1px solid var(--line);
+  backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
 }
-
 .nav-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  background: none;
-  border: none;
-  padding: 10px 8px;
-  cursor: pointer;
-  transition: all 0.2s;
-  border-radius: 12px;
+  border:0; width:46px; min-height:57px; padding:7px 0; background:none; border-radius:13px;
+  color:var(--muted); display:grid; gap:5px; justify-items:center; align-content:center;
+  font-size:10px; font-weight:550; cursor:pointer;
 }
-
-.nav-item:active {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.nav-icon {
-  font-size: 20px;
-  transition: transform 0.2s;
-}
-
-.nav-label {
-  font-size: 8px;
-  color: rgba(255, 255, 255, 0.4);
-  font-weight: 500;
-  transition: color 0.2s;
-  white-space: nowrap;
-}
-
-.nav-item.active .nav-icon {
-  transform: scale(1.15);
-}
-
-.nav-item.active .nav-label {
-  color: #54a0ff;
-}
-
-.nav-item.active {
-  background: rgba(84, 160, 255, 0.1);
-}
+.nav-item.active { background:#68eace20; color:var(--mint) }
+.nav-item:hover { background:#bfe2f51c }
