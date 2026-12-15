@@ -25,7 +25,7 @@ import type {
 } from './types';
 import { ToolRegistry } from './tool-registry';
 import { ToolExecutor } from './tool-executor';
-import { getTextApiConfig } from '../api-config';
+import { getTextApiConfig, hasApiKey } from '../api-config';
 
 /** ReAct 引擎配置 */
 interface ReActConfig {
@@ -112,6 +112,15 @@ export class ReActEngine {
   ): Promise<ReActResult> {
     // 🔥 每次推理前动态刷新 API 配置（用户在 Settings 修改后立即生效）
     const freshConfig = getDefaultReActConfig();
+    if (!hasApiKey(freshConfig.apiKey)) {
+      return {
+        steps: [],
+        finalAnswer: '请先在设置中填写文本 API Token 并保存。',
+        toolCalls: [],
+        totalTime: 0,
+        success: false,
+      };
+    }
     this.config.apiBaseUrl = freshConfig.apiBaseUrl;
     this.config.apiKey = freshConfig.apiKey;
     this.config.model = freshConfig.model;
