@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import QRCode from 'qrcode'
+import { PNG } from 'pngjs'
 import { generateDeviceQR, generateSpatialQR } from '../src/utils/qr-protocol.ts'
 
 // Exercise the production worker including its bundled decoder and message boundary.
@@ -27,6 +28,10 @@ function decode(width,height,markers,invert = false) {
       data.fill(255-bg,idx,idx+3)
     }
   }
+  return decodeFrame(data,width,height)
+}
+
+function decodeFrame(data,width,height) {
   let response
   const self = {postMessage: msg => {response = msg}}
   runInNewContext(code,{self,Uint8ClampedArray})
@@ -53,3 +58,19 @@ test('inverted QR and blank input', () => {
   assert.equal(decode(400,400,[[ac,200,200,5]],true)[0].data,ac)
   assert.equal(decode(320,240,[]).length,0)
 })
+
+// Replay the pixels published in the README, including perspective, HUD and
+// antialiasing. Do not rely on pre-supplied detections or test-only crop boxes.
+for (const [scene,expected] of Object.entries({
+  wall:['device/ac-001'], angle:['device/ac-001'], ac:['device/ac-001'],
+  dual:['device/nas-001','device/speaker-001'], messages:['spatial/spot-002'],
+  schedule:[],
+})) {
+  test('decode Android capture / ' + scene, () => {
+    const file = new URL('../ar-claw-' + scene + '.png',import.meta.url)
+    const {width,height,data} = PNG.sync.read(readFileSync(file))
+    const codes = decodeFrame(new Uint8ClampedArray(data),width,height)
+    const actual = Array.from(codes, c => c.data).sort()
+    assert.deepEqual(actual, expected.map(key => 'ar-agent://' + key))
+  })
+}

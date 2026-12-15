@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { screenRotation, smoothRotation, hoverTransform } from '../src/utils/orientation.ts'
 import { HOLD_MS, MarkerTracker, coverProjection, measureMarker, markerKey } from '../src/utils/marker-tracker.ts'
 import { getPhysicalSize, parseQRProtocol } from '../src/utils/qr-protocol.ts'
-import { reconcilePanels } from '../src/store/panelScene.ts'
+import { calculatePose, smoothPose } from '../src/utils/pose-calculator.ts'
+import { reconcilePanels, layoutPanels } from '../src/store/panelScene.ts'
 import { todayRows, exampleDay, scheduleLookup } from '../src/store/schedule.ts'
 
 const rotate = (alpha = 0, beta = 0, gamma = 0, angle = 0) => screenRotation({alpha,beta,gamma},angle)
@@ -70,9 +71,9 @@ test('identity survives motion, separates types, keeps the largest duplicate and
 
 test('reordering markers does not switch focus or reopen dismissed cards', () => {
   let id = 0
-  const pose = {screenPosition:{x:0.2,y:0.4},panelRotationX:0,panelRotationY:0}
+  const pose = {screenPosition:{x:0.2,y:0.4},panelRotationX:0,panelRotationY:0,rollDeg:0}
   const scene = {
-    previous:[], width:960, focus:null, dismissed:new Set(), nextId:()=>String(++id),
+    previous:[], width:960, reading:null, dismissed:new Set(), nextId:()=>String(++id),
     detections:[marker('device'),marker('spatial')],
     decisions:[
       {payload:{type:'device_panel',device:{id:'1',pose}}},
@@ -82,12 +83,14 @@ test('reordering markers does not switch focus or reopen dismissed cards', () =>
   const {panels} = reconcilePanels(scene)
   assert.deepEqual(panels[0].position,{x:20,y:40})
   const focused = {...panels[0], expanded:true}
-  const next = {...scene,previous:[focused,panels[1]],focus:focused.id,decisions:scene.decisions.toReversed()}
+  const next = {...scene,previous:[focused,panels[1]],decisions:scene.decisions.toReversed()}
   const reordered = reconcilePanels(next)
   assert.equal(reordered.added,undefined)
   assert.equal(reordered.panels[1].id,focused.id)
   assert.equal(reordered.panels[1].expanded,true)
-  assert.deepEqual(reconcilePanels({...next,decisions:[],detections:[]}).panels,[focused])
+  const gone = {...next, decisions:[], detections:[]}
+  assert.deepEqual(reconcilePanels(gone).panels,[])
+  assert.deepEqual(reconcilePanels({...gone,reading:focused.id}).panels,[focused])
   assert.equal(reconcilePanels({...next,dismissed:new Set(['spatial/1'])}).panels.length,1)
 })
 
@@ -101,4 +104,76 @@ test('local agenda uses a half-open calendar day, sorts by time, and supports of
   assert.deepEqual(rows.map(r=>r.icon),['00:00','10:00'])
   assert.equal(rows[1].subtitle,'实验室 · 30 分钟')
   assert.equal(scheduleLookup(exampleDay[1]).answer,'14:30 开始 · 实验室 · 45 分钟')
+})
+
+// Project a 20 cm square one metre in front of a pinhole camera. Pose recovery
+// must use the printed plane, even if its centre shifts across the image.
+function wall(yaw, roll = 0, tx = 0) {
+  const theta = yaw * Math.PI/180, angle = roll * Math.PI/180
+  const f = 480/Math.tan(Math.PI/6)
+  const corners = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v]) => {
+    const x = 0.1*u*Math.cos(theta), y = 0.1*v
+    const scale = f/(1 + 0.1*u*Math.sin(theta))
+    return {x:480 + (tx + x*Math.cos(angle) - y*Math.sin(angle))*scale,
+      y:270 + (y*Math.cos(angle) + x*Math.sin(angle))*scale}
+  })
+  return {...marker('device'), corners}
+}
+
+test('oblique wall: the diagonal intersection stays fixed while opposite edges change scale', () => {
+  for (const angle of [-46, 0, 46]) {
+    const pose = calculatePose(wall(angle, 11),960,540,0.2)
+    close(pose.yawDeg,angle)
+    close(pose.rollDeg,11)
+    close(pose.pitchDeg)
+    close(pose.screenPosition.x,0.5)
+    close(pose.screenPosition.y,0.5)
+    close(pose.estimatedDistance,1)
+  }
+  const before = calculatePose(wall(0,0,-0.2),960,540)
+  const after = calculatePose(wall(0,0,0.2),960,540)
+  close(before.panelRotationY)
+  close(after.panelRotationY)
+  close(smoothPose(after,before).screenPosition.x,after.screenPosition.x)
+})
+
+test('roll takes the short path and degenerate corners cannot produce infinite angles', () => {
+  const pose = angle => calculatePose(wall(0,angle),960,540)
+  close(Math.abs(smoothPose(pose(-178),pose(178),0.5).rollDeg),180)
+  const flat = calculatePose({...marker('device'),corners:Array(4).fill({x:2,y:2})},960,540)
+  close(flat.rollDeg)
+  close(flat.yawDeg)
+  assert.ok(Number.isFinite(flat.estimatedDistance))
+})
+
+test('the label clears the print and its leader uses the projected edge after cover cropping', () => {
+  for (const tx of [-0.2,0.2]) {
+    const marker = wall(34,6,tx)
+    const pose = calculatePose(marker,960,540)
+    const {panels} = reconcilePanels({
+      previous:[], detections:[marker], width:960, dismissed:new Set(), nextId:()=> 'one',
+      decisions:[{payload:{type:'device_panel',device:{id:'1',pose}}}],
+    })
+    const [card] = layoutPanels(panels,[marker],960,540,960,432)
+    const indices = tx < 0 ? [1,2] : [0,3]
+    const [a,b] = indices.map(i => marker.corners[i])
+    close(card.anchor.x,(a.x+b.x)/2)
+    close(card.anchor.y,(a.y+b.y)/2-54)
+    assert.ok(Math.abs(card.point.x - card.anchor.x) > card.panel.scale*96)
+  }
+})
+
+test('printed IDs recover device and place metadata while explicit protocol parameters win', () => {
+  const ac = parseQRProtocol('ar-agent://device/ac-001')
+  assert.equal(ac.params.type,'air_conditioner')
+  assert.equal(ac.params.name,'客厅空调')
+  close(getPhysicalSize(ac),0.1)
+  const room = parseQRProtocol('ar-agent://spatial/spot-002')
+  assert.equal(room.params.name,'咖啡角落')
+  close(getPhysicalSize(room),0.08)
+  close(getPhysicalSize(parseQRProtocol('ar-agent://device/nas-001')),0.05)
+  const named = parseQRProtocol('ar-agent://device/ac-001?name=书房&size=7')
+  assert.equal(named.params.name,'书房')
+  close(getPhysicalSize(named),0.07)
+  assert.equal(parseQRProtocol('ar-agent://spatial/ac-001').params.type,undefined)
 })
