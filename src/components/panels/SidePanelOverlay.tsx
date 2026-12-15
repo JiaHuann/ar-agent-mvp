@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useCallback } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useAppStore } from '../../store';
 import { useSpatialHover } from '../../hooks/useSpatialHover';
 import type { SidePanel, SidePanelContent } from '../../types';
@@ -21,26 +21,11 @@ export const SidePanelOverlay: React.FC = () => {
   const sidePanelsVisible = useAppStore((s) => s.sidePanelsVisible);
   const focusedPanelScrollOffset = useAppStore((s) => s.focusedPanelScrollOffset);
   const spatialHoverEnabled = useAppStore((s) => s.spatialHoverEnabled);
-  const updateCurrentOrientation = useAppStore((s) => s.updateCurrentOrientation);
 
-  const isImmersive = interactionMode === 'panel_immersive';
-  const leftPanels = sidePanels.filter(p => p.side === 'left' && p.animationState !== 'hidden');
-  const rightPanels = sidePanels.filter(p => p.side === 'right' && p.animationState !== 'hidden');
 
-  // 🔥 空间悬停 Hook
-  const { getOffset, getCurrentOrientation } = useSpatialHover();
-
-  // 🔥 每帧更新传感器朝向到 Store（供 showSidePanel 锁定锚点用）
-  useEffect(() => {
-    let rafId: number;
-    const tick = () => {
-      const ori = getCurrentOrientation();
-      updateCurrentOrientation(ori);
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [getCurrentOrientation, updateCurrentOrientation]);
+  const isImmersive = interactionMode === 'panel_immersive' && !!focusedSidePanelId;
+  const leftPanels = sidePanels.filter(p => p.side === 'left' && p.animationState !== 'hidden' && (!isImmersive || focusedSidePanelId === p.id));
+  const rightPanels = sidePanels.filter(p => p.side === 'right' && p.animationState !== 'hidden' && (!isImmersive || focusedSidePanelId === p.id));
 
   return (
     <div className={`side-panel-overlay ${!sidePanelsVisible ? 'sp-hidden' : ''} ${isImmersive ? 'sp-immersive-mode' : ''}`}>
@@ -59,7 +44,6 @@ export const SidePanelOverlay: React.FC = () => {
               onToggleExpand={() => toggleSidePanelExpand(panel.id)}
               scrollOffset={panel.id === focusedSidePanelId ? focusedPanelScrollOffset : 0}
               spatialHoverEnabled={spatialHoverEnabled}
-              getOffset={getOffset}
             />
           ))}
         </div>
@@ -78,7 +62,6 @@ export const SidePanelOverlay: React.FC = () => {
               onToggleExpand={() => toggleSidePanelExpand(panel.id)}
               scrollOffset={panel.id === focusedSidePanelId ? focusedPanelScrollOffset : 0}
               spatialHoverEnabled={spatialHoverEnabled}
-              getOffset={getOffset}
             />
           ))}
         </div>
@@ -98,48 +81,15 @@ const SidePanelCard: React.FC<{
   onToggleExpand: () => void;
   scrollOffset: number;
   spatialHoverEnabled: boolean;
-  getOffset: (anchor: any) => { x: number; y: number };
-}> = ({ panel, index: _index, isFocused, interactionMode, onToggleExpand, scrollOffset, spatialHoverEnabled, getOffset }) => {
+}> = ({ panel, index: _index, isFocused, interactionMode, onToggleExpand, scrollOffset, spatialHoverEnabled }) => {
   const { payload, expanded, animationState, side } = panel;
 
-  // 🔥 空间悬停：用 rAF 每帧更新 transform
   const cardRef = useRef<HTMLDivElement>(null);
-  const rafRef = useRef<number>(0);
-
-  // 根据面板侧边获取基础 transform（保留原有透视旋转效果）
-  const getBaseTransform = useCallback((panelSide: string, isExpanded: boolean) => {
-    if (panelSide === 'left') {
-      return isExpanded
-        ? 'perspective(800px) rotateY(4deg) translateX(6px)'
-        : 'perspective(800px) rotateY(8deg) translateX(4px)';
-    } else {
-      return isExpanded
-        ? 'perspective(800px) rotateY(-6deg) translateX(-4px)'
-        : 'perspective(800px) rotateY(-12deg) translateX(0)';
-    }
-  }, []);
-
-  const updateHoverTransform = useCallback(() => {
-    if (!cardRef.current) return;
-
-    if (spatialHoverEnabled && panel.spatialAnchor) {
-      // 悬停激活：在原有透视旋转基础上叠加传感器偏移
-      // 不改变 position，避免面板消失
-      const offset = getOffset(panel.spatialAnchor);
-      const baseTransform = getBaseTransform(side, expanded);
-      cardRef.current.style.transform = `${baseTransform} translate(${offset.x}px, ${offset.y}px)`;
-    } else {
-      // 悬停关闭：恢复原始 transform（由 CSS 类控制，这里清空内联样式）
-      cardRef.current.style.transform = '';
-    }
-
-    rafRef.current = requestAnimationFrame(updateHoverTransform);
-  }, [spatialHoverEnabled, panel.spatialAnchor, getOffset, getBaseTransform, side, expanded]);
-
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useSpatialHover(cardRef, spatialHoverEnabled && interactionMode !== 'panel_immersive');
   useEffect(() => {
-    rafRef.current = requestAnimationFrame(updateHoverTransform);
-    return () => cancelAnimationFrame(rafRef.current);
-  }, [updateHoverTransform]);
+    if (bodyRef.current) bodyRef.current.scrollTop = scrollOffset;
+  }, [scrollOffset, expanded]);
 
   // 交互状态 CSS 类
   let interactionClass = '';
@@ -168,16 +118,16 @@ const SidePanelCard: React.FC<{
       <div className="sp-header">
         <span className="sp-icon">{payload.icon}</span>
         <span className="sp-title">{payload.title}</span>
-        <span className="sp-type-badge">{getContentTypeLabel(payload.contentType)}</span>
+
         {/* 🔥 悬停状态指示 */}
-        {spatialHoverEnabled && panel.spatialAnchor && (
-          <span className="sp-hover-badge" title="空间悬停中">⊙</span>
+        {spatialHoverEnabled && (
+          <span className="sp-hover-badge" title="空间悬停已开启">⊙</span>
         )}
       </div>
 
       {/* 面板主内容 - 特性一: 展开后可滚动 */}
       <div className={`sp-body ${expanded ? 'sp-body-expanded' : ''}`}
-        style={expanded && scrollOffset !== 0 ? { transform: `translateY(${-scrollOffset}px)` } : undefined}>
+        ref={bodyRef}>
         <SidePanelBody content={payload.content} expanded={expanded} />
       </div>
 
@@ -262,15 +212,3 @@ const SidePanelBody: React.FC<{
     </>
   );
 };
-
-function getContentTypeLabel(type: string): string {
-  const labels: Record<string, string> = {
-    info_card: '📋',
-    device_detail: '🏠',
-    schedule: '📅',
-    memory: '🧠',
-    suggestion: '💡',
-    custom: '✨',
-  };
-  return labels[type] || '📋';
-}

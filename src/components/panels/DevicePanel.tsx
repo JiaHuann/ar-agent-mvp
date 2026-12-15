@@ -10,7 +10,7 @@ interface DevicePanelProps {
 }
 
 const DEVICE_ICONS: Record<string, string> = {
-  air_conditioner: '❄️',
+  air_conditioner: '❄',
   air_purifier: '🌬️',
   robot_vacuum: '🤖',
   smart_speaker: '🔊',
@@ -37,6 +37,8 @@ export const DevicePanel: React.FC<DevicePanelProps> = ({
   const { status } = device;
   const icon = DEVICE_ICONS[device.type] || '📱';
 
+  const showClimate = expanded && device.type === 'air_conditioner' &&
+    status.metrics.temperature != null && status.metrics.targetTemp != null;
   const hasAlerts = status.alerts.length > 0;
   const criticalAlerts = status.alerts.filter((a) => a.level === 'critical');
   const warningAlerts = status.alerts.filter((a) => a.level === 'warning');
@@ -49,7 +51,7 @@ export const DevicePanel: React.FC<DevicePanelProps> = ({
       onClick={onToggleExpand}
     >
       {/* 关闭按钮 */}
-      <button className="panel-close" onClick={(e) => { e.stopPropagation(); onDismiss(); }}>
+      <button aria-label="关闭设备" className="panel-close" onClick={(e) => { e.stopPropagation(); onDismiss(); }}>
         ✕
       </button>
 
@@ -59,15 +61,19 @@ export const DevicePanel: React.FC<DevicePanelProps> = ({
         <div className="device-info">
           <span className="device-name">{device.name}</span>
           <span className="device-status-dot" data-online={status.online}>
-            {status.online ? '🟢' : '🔴'}
+            {status.online ? '在线' : '离线'}
           </span>
         </div>
       </div>
 
       {/* 关键指标条 */}
-      <div className="metrics-bar">
-        {renderQuickMetrics(device.type, status.metrics)}
-      </div>
+      {showClimate ? (
+        <div className="climate-readout">
+          <div>当前温度<strong>{status.metrics.temperature}°C</strong></div>
+          <span aria-hidden="true">→</span>
+          <div>目标温度<strong>{status.metrics.targetTemp}°C</strong></div>
+        </div>
+      ) : <div className="metrics-bar">{renderQuickMetrics(device.type, status.metrics)}</div>}
 
       {/* 告警提示 */}
       {hasAlerts && (
@@ -88,7 +94,7 @@ export const DevicePanel: React.FC<DevicePanelProps> = ({
         <div className="panel-expanded-content">
           {/* 详细指标 */}
           <div className="metrics-detail">
-            {Object.entries(status.metrics).map(([key, value]) => (
+            {Object.entries(status.metrics).filter(([key]) => !showClimate || !['temperature','targetTemp'].includes(key)).map(([key, value]) => (
               <div key={key} className="metric-row">
                 <span className="metric-label">{formatMetricLabel(key)}</span>
                 <span className="metric-value">{formatMetricValue(key, value)}</span>
@@ -120,7 +126,7 @@ export const DevicePanel: React.FC<DevicePanelProps> = ({
 
       {/* 展开提示 */}
       {!expanded && (
-        <div className="expand-hint">点击展开详情</div>
+        <div className="expand-hint">查看设备详情  ›</div>
       )}
     </div>
   );
@@ -131,11 +137,14 @@ export const DevicePanel: React.FC<DevicePanelProps> = ({
 function renderQuickMetrics(type: string, metrics: Record<string, string | number | boolean>) {
   switch (type) {
     case 'air_conditioner':
+      if ((metrics.targetTemp ?? metrics.temperature) == null || metrics.power == null) {
+        return <span className="quick-metric">暂无完整温控数据</span>;
+      }
       return (
         <>
           <span className="quick-metric">{metrics.mode}</span>
           <span className="quick-metric-divider">·</span>
-          <span className="quick-metric">{metrics.targetTemp || metrics.temperature}°C</span>
+          <span className="quick-metric">{metrics.targetTemp ?? metrics.temperature}°C</span>
           <span className="quick-metric-divider">·</span>
           <span className="quick-metric">{metrics.power}W</span>
         </>
