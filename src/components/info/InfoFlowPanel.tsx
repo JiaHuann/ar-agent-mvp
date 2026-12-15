@@ -14,12 +14,23 @@ import './InfoFlowPanel.css';
  * 可抽屉侧边栏, 点击展开/收起
  */
 export const InfoFlowPanel: React.FC = () => {
+  const [isOpen, setIsOpen] = useState(false);
+  return <>
+    <button className={`infoflow-toggle ${isOpen ? 'open' : ''}`} aria-expanded={isOpen}
+      onClick={() => setIsOpen(!isOpen)}>
+      <span className="toggle-icon">{isOpen ? '«' : '»'}</span>
+      <span className="toggle-label">信息流</span>
+    </button>
+    {isOpen && <FlowDetails />}
+  </>;
+};
+
+function FlowDetails() {
   const activePanels = useAppStore(s => s.activePanels);
   const agentReasonings = useAppStore(s => s.agentReasonings);
   const agentHint = useAppStore(s => s.agentHint);
   const agent = useAppStore(s => s.agent);
   const agentChatHistory = useAppStore(s => s.agentChatHistory);
-  const [isOpen, setIsOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   // 获取真实的物理和用户上下文
@@ -65,17 +76,7 @@ export const InfoFlowPanel: React.FC = () => {
 
   return (
     <>
-      {/* 切换按钮 */}
-      <button
-        className={`infoflow-toggle ${isOpen ? 'open' : ''}`}
-        onClick={() => setIsOpen(!isOpen)}
-      >
-        <span className="toggle-icon">{isOpen ? '«' : '»'}</span>
-        <span className="toggle-label">信息流</span>
-      </button>
-
-      {/* 面板 */}
-      <div className={`infoflow-panel ${isOpen ? 'open' : ''}`}>
+      <div className="infoflow-panel open">
         <div className="infoflow-scroll">
 
           {/* ========================================= */}
