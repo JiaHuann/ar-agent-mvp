@@ -67,11 +67,13 @@ export interface QRPose {
   yawDeg: number;
   /** 俯仰角 */
   pitchDeg: number;
-  /** 距离估算 (基于QR码在画面中的大小) */
+  /** 印刷码水平轴在图像中心线上的方向 */
+  rollDeg: number;
+  /** 光轴方向深度估算，单位米 */
   estimatedDistance: number;
   /** 屏幕上的位置 (用于叠加AR面板) */
   screenPosition: Point2D;
-  /** 面板应该朝向的角度 (让面板面朝用户) */
+  /** 面板沿标记平面的限幅旋转 */
   panelRotationY: number;
   /** 面板应该的俯仰 */
   panelRotationX: number;
