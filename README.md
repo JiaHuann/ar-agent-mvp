@@ -1,73 +1,76 @@
-# React + TypeScript + Vite
+# AR-Claw
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+用手机横屏体验 AR 眼镜的交互。把镜头对准 AR 二维码，画面里就会浮出设备状态或地点留言。移动手机，卡片会跟着码的位置、大小和角度变化。长按 **▼** 还可以打开 Claw，针对眼前的设备提问。
 
-Currently, two official plugins are available:
+[下载 Android 测试版 v1.3.4](https://github.com/JiaHuann/ar-agent-mvp/raw/0996ca0bbd7c85572c4df9cf18a4aaeaa7eb7713/ar-claw-v1.3.4.apk) · [从源码运行](#从源码运行) · [配置模型](#配置模型)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## 扫一下，看看效果
 
-## React Compiler
+> **只体验扫码时，建议下载后先断网再启动应用。** 识码和示例面板可以离线工作。联网时，即使没有打开对话，应用也会尝试把相机画面和上下文发送给配置的视觉服务。位置权限可以拒绝。
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+在电脑或平板上打开这页。手机安装 APK 后，打开 **AR 扫描**，允许使用相机。看到「AR 扫描中」后，先对准一个码，再试着把两个码一起放进画面。
 
-## Expanding the ESLint configuration
+| 客厅空调 · 设备面板 | 巷口大树 · 空间留言 |
+| :---: | :---: |
+| <img src="./qr-ac-001.png" width="196" alt="客厅空调测试码 ac-001"> | <img src="./qr-spot-001.png" width="196" alt="巷口大树测试码 spot-001"> |
+| 初始卡片显示 **制冷 · 24°C · 680W** | 初始卡片显示 **5 条留言** 和一条预览 |
+| 展开可看到当前室温 26°C、目标温度 24°C 和滤芯寿命 72% | 展开后可以点赞、回复，或点「留下你的足迹」发布留言 |
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+两个面板同时出现时，按一次 **◀** 或 **▶** 进入选择，再按左右键切换高亮卡片，按 **▲** 展开。想试更多场景，在另一台设备上打开应用左侧的 **二维码**，测试墙里还有空气净化器、扫地机器人、NAS 等示例。
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+设备读数来自本地示例数据，控制指令只模拟执行。新留言仅在当前会话中显示，刷新后会恢复预置内容，也不会同步给其他设备。
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## 操作方式
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+在「AR 扫描」页使用右侧按钮。在电脑上使用快捷键前，先点一下输入框以外的区域。
+
+| 屏幕按钮 | 键盘 | 作用 |
+| --- | --- | --- |
+| ◀ / ▶ | `L` / `R` | 有面板时选择或切换面板。没有面板时进入底部 Dock，继续按左右键切换应用 |
+| 短按 ▲ | `U` | 打开面板或确认 Dock 选项。只有一张卡片时可直接按 ▲ 展开 |
+| 长按 ▲ | 长按 `U` | 在选择或聚焦面板时进入沉浸模式 |
+| 短按 ▼ | `D` | 忽略提示、关闭选中的卡片或返回上一级，具体操作见按钮文字 |
+| 长按 ▼ | 长按 `D` 或轻按空格 | 打开或收起 Claw 对话框，默认长按 1 秒 |
+| ⊙ | `H` | 开启或关闭空间悬停 |
+
+键盘还可用 `T` 显示或隐藏 Dock，用 `S` 显示或隐藏侧边面板。空间悬停需要方向传感器。它根据设备朝向计算屏幕偏移，无法追踪平移或在房间里永久固定卡片。
+
+## 配置模型
+
+1. 打开 **设置**，在「文本 API 配置」和「视觉 API 配置」中分别填写端点 URL、自己的 Token 和模型名。文本模型用于对话和设备建议，视觉模型需要支持图片输入。
+2. 使用兼容 OpenAI Chat Completions 的接口。端点填到版本路径即可，例如 `https://example.com/v1`，应用会自动追加 `/chat/completions`。
+3. 在「网络诊断」中点 **保存配置**，联网后点 **测试连通性**。这个按钮只测试文本接口。
+4. 回到 **AR 扫描**，对准空调码，长按 **▼**，输入「客厅空调当前室温和目标温度相差多少？」并发送。按默认示例数据，两者相差 **2°C**。
+
+进入扫描页约 10 秒后，应用会首次尝试分析画面，随后约每分钟一次。请求可能包含画面、已授权的位置信息、日程和记忆摘要。配置保存在本机 `localStorage`，调试日志也可能包含 Token。请使用受限的测试凭据，避免分享原始日志。
+
+## 从源码运行
+
+准备 Node.js 22.12 或更高版本和 npm。
+
+```bash
+git clone https://github.com/JiaHuann/ar-agent-mvp.git
+cd ar-agent-mvp
+npm ci
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+打开终端显示的地址，默认是 [http://localhost:5173](http://localhost:5173)。电脑只展示测试墙时，直接点 **二维码** 即可。手机浏览器要使用相机，请通过 HTTPS 访问，或使用上面的 Android 测试版。
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+### 构建 Android 调试包
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+使用 JDK 21 和 Android SDK Platform 36。配置好 Android SDK 路径后，在项目根目录执行以下命令。
+
+```bash
+npm run build
+npx cap sync android
+cd android
+./gradlew assembleDebug
 ```
+
+Windows 使用 `gradlew.bat assembleDebug`。生成的 APK 位于 `android/app/build/outputs/apk/debug/app-debug.apk`，最低支持 Android 7.0（API 24）。
+
+## 扫到了码却没有面板？
+
+- 请用应用内的 **AR 扫描**。只有符合 [`ar-agent://` 协议](./src/utils/qr-protocol.ts) 的设备码和地点码会触发对应面板。识别不稳时，放大单张码，让四角完整入镜。
+- 地点需要已有留言才会显示卡片。测试墙中的「天桥漂流」没有预置留言，第一次体验请用「巷口大树」或「咖啡角落」。
