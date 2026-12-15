@@ -1,74 +1,28 @@
-.ar-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 10;
-  overflow: hidden;
-}
-
+.ar-overlay { position:absolute; inset:0; pointer-events:none; z-index:10; overflow:hidden }
 .ar-panel-wrapper {
-  pointer-events: auto;
-  will-change: transform, opacity;
-  border-radius: 18px;
-  transition: box-shadow 0.3s, outline 0.3s;
+  --half: 101px;
+  position:absolute;
+  left:clamp(calc(68px + var(--half)),var(--held-x,var(--marker-x)),calc(100% - 176px - var(--half)));
+  top:clamp(120px,var(--held-y,var(--marker-y)),calc(100% - 106px));
+  transform:translate(calc(-50% + var(--offset-x,0px)),calc(-50% + var(--offset-y,0px)))
+    rotateZ(var(--roll,0deg)) perspective(850px) rotateY(var(--tilt-y)) rotateX(var(--tilt-x)) scale(var(--panel-size));
+  border-radius:18px;
+  transition:left .12s, top .12s, opacity .18s;
+  pointer-events:auto;
 }
-
-/* 面板聚焦高亮 */
-.ar-panel-wrapper.panel-focused {
-  outline: 2px solid rgba(84, 160, 255, 0.6);
-  outline-offset: 4px;
-  box-shadow: 0 0 24px rgba(84, 160, 255, 0.25);
+.ar-panel-wrapper.is-open { --half:154px; top:51%; z-index:2 }
+.ar-panel-wrapper.panel-selected,.ar-panel-wrapper.panel-focused {
+  outline:1px solid var(--mint); outline-offset:4px; z-index:3;
+  box-shadow:0 0 30px #46e9ce25;
 }
-
-/* 多面板选择模式 - 选中的面板 */
-.ar-panel-wrapper.panel-selected {
-  outline: 2px solid rgba(255, 193, 7, 0.7);
-  outline-offset: 4px;
-  box-shadow: 0 0 30px rgba(255, 193, 7, 0.3);
-  animation: selectPulse 1.5s ease-in-out infinite;
-}
-
-@keyframes selectPulse {
-  0%, 100% { box-shadow: 0 0 20px rgba(255, 193, 7, 0.2); }
-  50% { box-shadow: 0 0 36px rgba(255, 193, 7, 0.45); }
-}
-
-/* 多面板选择模式 - 未选中的面板变暗 */
-.ar-panel-wrapper.panel-dimmed {
-  opacity: 0.4;
-  filter: brightness(0.6);
-  transition: opacity 0.2s, filter 0.2s;
-}
-
-/* 面板进入动画 */
-.panel-enter {
-  animation: panelEnter 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes panelEnter {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.8);
-    filter: blur(4px);
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-  }
-}
-
-/* 面板退出动画 */
-.panel-exit {
-  animation: panelExit 0.3s cubic-bezier(0.4, 0, 1, 1) forwards;
-}
-
-@keyframes panelExit {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.9);
-    filter: blur(4px);
-  }
+.panel-dimmed { opacity:.44 }
+.panel-muted { visibility:hidden }
+.ar-panel-wrapper.panel-immersive { left:48%; top:51%; z-index:4; box-shadow:0 0 0 100vmax #030e19aa }
+.ar-panel-wrapper.panel-immersive .glass-panel { width:min(54vw,560px); max-width:none; max-height:70dvh }
+.panel-enter { animation:appear-panel .22s ease-out }
+.panel-exit { opacity:0; pointer-events:none }
+@keyframes appear-panel { from { opacity:0 } }
+@media(max-width:680px) {
+  .ar-panel-wrapper { left:clamp(146px,var(--held-x,var(--marker-x)),calc(100% - 102px)) }
+  .ar-panel-wrapper.is-open { left:55%; top:46% }
 }

@@ -1,6 +1,8 @@
-import React, { useCallback, useRef } from 'react';
+import React from 'react';
 import { useAppStore } from '../../store';
 import type { InteractionMode } from '../../store';
+import { useControls } from '../../hooks/useControls';
+import type { ARPanel, SidePanel } from '../../types';
 import './ARControls.css';
 
 /**
@@ -28,89 +30,9 @@ export const ARControls: React.FC = () => {
   const spatialHoverEnabled = useAppStore((s) => s.spatialHoverEnabled);
   const toggleSpatialHover = useAppStore((s) => s.toggleSpatialHover);
 
-  const onLeftClick = useCallback(() => { handleLeftClick(); }, [handleLeftClick]);
-  const onRightClick = useCallback(() => { handleRightClick(); }, [handleRightClick]);
-
-  // 🔥 ▲ 按钮长按检测（短按=上滑，长按=进入沉浸模式）
-  const upLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const upLongPressFiredRef = useRef(false);
-
-  const onUpPressStart = useCallback(() => {
-    upLongPressFiredRef.current = false;
-    const settings = useAppStore.getState().interactionSettings;
-    upLongPressTimerRef.current = setTimeout(() => {
-      upLongPressFiredRef.current = true;
-      const mode = useAppStore.getState().interactionMode;
-      if (mode === 'panel_focus' || mode === 'panel_select') {
-        console.log('[ARControls] 🔥 长按▲ → 进入沉浸模式');
-        if (mode === 'panel_select') {
-          useAppStore.getState().handleSwipeUp();
-        }
-        useAppStore.getState().enterImmersiveMode();
-      } else if (mode === 'dock_browse' && useAppStore.getState().dockActiveApp) {
-        // 🔥 Dock 聚焦模式：长按上键 → 进入 Dock 沉浸模式
-        console.log('[ARControls] 🔥 长按▲ → 进入 Dock 沉浸模式');
-        useAppStore.getState().enterImmersiveMode();
-      }
-    }, settings.longPressDurationMs);
-  }, []);
-
-  const onUpPressEnd = useCallback(() => {
-    if (upLongPressTimerRef.current) {
-      clearTimeout(upLongPressTimerRef.current);
-      upLongPressTimerRef.current = null;
-    }
-    if (!upLongPressFiredRef.current) {
-      handleSwipeUp();
-    }
-    upLongPressFiredRef.current = false;
-  }, [handleSwipeUp]);
-
-  const onUpPressCancel = useCallback(() => {
-    if (upLongPressTimerRef.current) {
-      clearTimeout(upLongPressTimerRef.current);
-      upLongPressTimerRef.current = null;
-    }
-    upLongPressFiredRef.current = false;
-  }, []);
-
-  // 🔥 ▼ 按钮长按检测（手机无物理键盘，必须在按钮上实现长按）
-  const downLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const downLongPressFiredRef = useRef(false);
-
-  const onDownPressStart = useCallback(() => {
-    downLongPressFiredRef.current = false;
-    const settings = useAppStore.getState().interactionSettings;
-    downLongPressTimerRef.current = setTimeout(() => {
-      downLongPressFiredRef.current = true;
-      // 🔥 长按：直接调 store 方法，toggle Agent 面板（打开/关闭）
-      console.log('[ARControls] 🔥 长按▼ → toggle Agent 面板');
-      useAppStore.getState().forceOpenAgentChat();
-    }, settings.longPressDurationMs);
-  }, []);
-
-  const onDownPressEnd = useCallback(() => {
-    if (downLongPressTimerRef.current) {
-      clearTimeout(downLongPressTimerRef.current);
-      downLongPressTimerRef.current = null;
-    }
-    // 如果长按没触发，执行正常的短按下滑操作
-    if (!downLongPressFiredRef.current) {
-      handleSwipeDown();
-    }
-    downLongPressFiredRef.current = false;
-  }, [handleSwipeDown]);
-
-  const onDownPressCancel = useCallback(() => {
-    if (downLongPressTimerRef.current) {
-      clearTimeout(downLongPressTimerRef.current);
-      downLongPressTimerRef.current = null;
-    }
-    downLongPressFiredRef.current = false;
-  }, []);
-
-  // 获取当前按钮功能标签
-  const labels = getButtonLabels(interactionMode, focusedPanelId, activePanels, agentHint, sidePanels, focusedSidePanelId);
+  const {up, down} = useControls();
+  const dockApp = useAppStore(s => s.dockActiveApp);
+  const labels = getButtonLabels(interactionMode, focusedPanelId, activePanels, agentHint, sidePanels, focusedSidePanelId, dockApp);
 
   return (
     <div className="ar-controls">
@@ -119,7 +41,7 @@ export const ARControls: React.FC = () => {
         <div className="agent-reasoning-list">
           {agentReasonings.map((r) => (
             <div key={r.sourceId} className="agent-reasoning-bar">
-              <span className="reasoning-icon">🧠</span>
+              <span className="reasoning-icon">✦</span>
               <span className="reasoning-text">{r.text}</span>
             </div>
           ))}
@@ -129,7 +51,7 @@ export const ARControls: React.FC = () => {
       {/* Agent 建议提示 */}
       {agentHint && interactionMode === 'idle' && (
         <div className="agent-hint-banner">
-          <span className="hint-icon">🤖</span>
+          <span className="hint-icon">✦</span>
           <span className="hint-text">{agentHint}</span>
         </div>
       )}
@@ -151,12 +73,11 @@ export const ARControls: React.FC = () => {
         {/* 🔥 上滑 - 短按=上滑，长按=进入沉浸模式 */}
         <button
           className={`control-btn up-btn ${labels.upActive ? 'active' : 'dimmed'}`}
-          onTouchStart={onUpPressStart}
-          onTouchEnd={onUpPressEnd}
-          onTouchCancel={onUpPressCancel}
-          onMouseDown={onUpPressStart}
-          onMouseUp={onUpPressEnd}
-          onMouseLeave={onUpPressCancel}
+          onPointerDown={e => { if (e.isPrimary && e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); up.start(); } }}
+          onPointerUp={e => { if (e.isPrimary) up.finish(); }}
+          onPointerCancel={up.cancel}
+          onLostPointerCapture={up.cancel}
+          onClick={e => { if (e.detail === 0) handleSwipeUp(); }}
           disabled={!labels.upActive}
         >
           <span className="btn-icon">▲</span>
@@ -168,7 +89,7 @@ export const ARControls: React.FC = () => {
         <div className="controls-middle-row">
           <button
             className={`control-btn left-btn ${labels.leftActive ? 'active' : 'dimmed'}`}
-            onClick={onLeftClick}
+            onClick={handleLeftClick}
             disabled={!labels.leftActive}
           >
             <span className="btn-icon">◀</span>
@@ -181,6 +102,7 @@ export const ARControls: React.FC = () => {
             {/* 🔥 中间键：空间悬停开关 - 始终显示 */}
             <button
               className={`control-btn hover-btn ${spatialHoverEnabled ? 'hover-active' : ''}`}
+              aria-pressed={spatialHoverEnabled}
               onClick={toggleSpatialHover}
               title={spatialHoverEnabled ? '关闭空间悬停' : '开启空间悬停'}
             >
@@ -192,7 +114,7 @@ export const ARControls: React.FC = () => {
 
           <button
             className={`control-btn right-btn ${labels.rightActive ? 'active' : 'dimmed'}`}
-            onClick={onRightClick}
+            onClick={handleRightClick}
             disabled={!labels.rightActive}
           >
             <span className="btn-icon">▶</span>
@@ -204,15 +126,14 @@ export const ARControls: React.FC = () => {
         {/* 🔥 下滑 - 短按=下滑，长按=呼出Agent（优先级最高） */}
         <button
           className={`control-btn down-btn active`}
-          onTouchStart={onDownPressStart}
-          onTouchEnd={onDownPressEnd}
-          onTouchCancel={onDownPressCancel}
-          onMouseDown={onDownPressStart}
-          onMouseUp={onDownPressEnd}
-          onMouseLeave={onDownPressCancel}
+          onPointerDown={e => { if (e.isPrimary && e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); down.start(); } }}
+          onPointerUp={e => { if (e.isPrimary) down.finish(); }}
+          onPointerCancel={down.cancel}
+          onLostPointerCapture={down.cancel}
+          onClick={e => { if (e.detail === 0) handleSwipeDown(); }}
         >
           <span className="btn-icon">▼</span>
-          <span className="btn-label">{labels.downLabel || '长按Agent'}</span>
+          <span className="btn-label">{labels.downLabel || '长按问答'}</span>
           <span className="btn-key">D</span>
         </button>
       </div>
@@ -236,13 +157,14 @@ interface ButtonLabels {
 function getButtonLabels(
   mode: InteractionMode,
   focusedPanelId: string | null,
-  panels: any[],
+  panels: ARPanel[],
   agentHint: string | null,
-  sidePanels?: any[],
-  focusedSidePanelId?: string | null
+  sidePanels: SidePanel[],
+  focusedSidePanelId: string | null,
+  dockActiveApp: string | null
 ): ButtonLabels {
-  const contentPanels = panels.filter((p: any) => p.type !== 'notification');
-  const activeSidePanels = (sidePanels || []).filter((p: any) => p.animationState !== 'exiting');
+  const contentPanels = panels.filter((p) => p.type !== 'notification');
+  const activeSidePanels = (sidePanels || []).filter((p) => p.animationState !== 'exiting');
   const totalPanels = contentPanels.length + activeSidePanels.length;
 
   if (mode === 'idle') {
@@ -254,8 +176,8 @@ function getButtonLabels(
       rightActive: true,
       upLabel: hasPanels ? '打开' : '—',
       upActive: hasPanels,
-      downLabel: agentHint ? '忽略' : '长按Agent',  // 🔥 无 hint 时也提示长按可呼出 Agent
-      downActive: true,                              // 🔥 始终可用（短按忽略/长按Agent）
+      downLabel: agentHint ? '忽略' : '长按问答',  // 🔥 无 hint 时也提示长按可呼出 Agent
+      downActive: true,                              // 🔥 始终可用（短按忽略/长按问答）
     };
   }
 
@@ -274,13 +196,13 @@ function getButtonLabels(
 
   if (mode === 'dock_browse') {
     // 🔥 Dock 浏览模式的按钮标签
-    const dockActiveApp = useAppStore.getState().dockActiveApp;
+
     if (dockActiveApp) {
       // 🔥 Dock 聚焦模式：App 打开后，左右键=选项移动，上键=确定，下键=退出
       return {
-        leftLabel: '◀选项',      // 左键切换上一个选项
+        leftLabel: '上一个',      // 左键切换上一个选项
         leftActive: true,
-        rightLabel: '选项▶',      // 右键切换下一个选项
+        rightLabel: '下一个',      // 右键切换下一个选项
         rightActive: true,
         upLabel: '确定',           // 上键确认
         upActive: true,
@@ -302,20 +224,20 @@ function getButtonLabels(
 
   // panel_focus — 同时支持 AR 面板和侧边面板
   const focusedPanel = focusedSidePanelId
-    ? activeSidePanels.find((p: any) => p.id === focusedSidePanelId)
+    ? activeSidePanels.find((p) => p.id === focusedSidePanelId)
     : focusedPanelId
-      ? panels.find((p: any) => p.id === focusedPanelId)
+      ? panels.find((p) => p.id === focusedPanelId)
       : null;
 
-  if (focusedPanel) {
+  if (focusedPanel && mode !== 'panel_immersive') {
     return {
-      leftLabel: focusedPanel.expanded ? '▲滚' : '—',   // 聚焦+展开: L=向上滚动
+      leftLabel: focusedPanel.expanded ? '上滚' : '—',   // 聚焦+展开: L=向上滚动
       leftActive: !!focusedPanel.expanded,
-      rightLabel: focusedPanel.expanded ? '▼滚' : '—',   // 聚焦+展开: R=向下滚动
+      rightLabel: focusedPanel.expanded ? '下滚' : '—',   // 聚焦+展开: R=向下滚动
       rightActive: !!focusedPanel.expanded,
       upLabel: focusedPanel.expanded ? '选择' : '展开',   // 🔥 已展开→上键=回到选择模式
       upActive: true,
-      downLabel: focusedPanel.expanded ? '▼滚/退' : '退出',  // 下滑: 先滚回再收起
+      downLabel: focusedPanel.expanded ? '返回' : '退出',  // 下滑: 先滚回再收起
       downActive: true,
     };
   }
@@ -323,13 +245,13 @@ function getButtonLabels(
   // panel_immersive — 沉浸模式
   if (mode === 'panel_immersive') {
     return {
-      leftLabel: '▲滚',
+      leftLabel: '上滚',
       leftActive: true,
-      rightLabel: '▼滚',
+      rightLabel: '下滚',
       rightActive: true,
-      upLabel: '▲滚',
+      upLabel: '上滚',
       upActive: true,
-      downLabel: '退出沉浸',
+      downLabel: '返回',
       downActive: true,
     };
   }
