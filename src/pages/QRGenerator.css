@@ -20,93 +20,21 @@
 }
 
 .qr-gen-subtitle {
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.78);
   font-size: 12px;
   margin: 0;
 }
 
-/* 类型切换 */
-.type-tabs {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.type-tab {
-  flex: 1;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  padding: 10px;
-  color: rgba(255, 255, 255, 0.6);
+.qr-download {
+  color: var(--mint);
   font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: #7bf6d614;
+  text-decoration: none;
 }
+.qr-download:hover, .qr-download:focus-visible { background: #7bf6d62a }
 
-.type-tab.active {
-  background: rgba(84, 160, 255, 0.15);
-  border-color: rgba(84, 160, 255, 0.4);
-  color: #54a0ff;
-}
-
-/* 预设 */
-.presets-section h3 {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.5);
-  margin: 0 0 8px;
-  font-weight: 500;
-}
-
-.presets-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.preset-card {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  transition: all 0.2s;
-  text-align: center;
-}
-
-.preset-card.selected {
-  background: rgba(84, 160, 255, 0.12);
-  border-color: rgba(84, 160, 255, 0.4);
-}
-
-.preset-card:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.preset-icon {
-  font-size: 24px;
-}
-
-.preset-name {
-  font-size: 11px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.preset-id, .preset-desc {
-  font-size: 9px;
-  color: rgba(255, 255, 255, 0.35);
-}
-
-/* ============================================================
- * QR码网格展示 - 所有二维码铺开
- * ============================================================ */
 .qr-grid-section {
   margin-bottom: 16px;
 }
@@ -166,13 +94,13 @@
 
 .qr-item-id {
   font-size: 9px;
-  color: rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.68);
   font-family: 'SF Mono', monospace;
 }
 
 .qr-item-canvas {
-  width: 160px;
-  height: 160px;
+  width: min(160px, 100%);
+  height: auto;
   border-radius: 10px;
   background: #fff;
   padding: 4px;
@@ -180,54 +108,13 @@
 
 .qr-item-protocol {
   font-size: 8px;
-  color: rgba(84, 160, 255, 0.6);
+  color: rgba(160, 198, 238, 0.92);
   font-family: 'SF Mono', monospace;
   word-break: break-all;
   text-align: center;
   line-height: 1.4;
   max-width: 100%;
 }
-
-/* QR码展示 (单个) */
-.qr-display {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.qr-canvas {
-  width: 200px;
-  height: 200px;
-  border-radius: 14px;
-  background: #fff;
-  padding: 6px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-}
-
-.qr-info {
-  width: 100%;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 12px;
-  padding: 10px;
-}
-
-.qr-content-label {
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.4);
-  margin-bottom: 4px;
-}
-
-.qr-content-code {
-  font-size: 10px;
-  color: rgba(84, 160, 255, 0.8);
-  font-family: 'SF Mono', monospace;
-  word-break: break-all;
-  line-height: 1.5;
-}
-
-/* 使用说明 */
 .usage-guide {
   background: rgba(255, 255, 255, 0.04);
   border-radius: 14px;
