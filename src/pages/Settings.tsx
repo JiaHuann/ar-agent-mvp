@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAppStore } from '../store';
-import { getApiConfig, updateTextApiConfig, updateVisionApiConfig, resetApiConfig, type ApiConfig } from '../agent/api-config';
+import { getApiConfig, hasApiKey, updateTextApiConfig, updateVisionApiConfig, resetApiConfig, type ApiConfig } from '../agent/api-config';
 import './Settings.css';
 
 /** Debug 面板折叠区 */
@@ -174,6 +174,10 @@ export const Settings: React.FC = () => {
   };
 
   const testAPIConnection = async () => {
+    if (!hasApiKey(apiCfg.text.apiKey)) {
+      setTestResult('请先填写文本 API Token');
+      return;
+    }
     setTesting(true);
     setTestResult('🔄 测试中...');
     // 先保存最新配置
