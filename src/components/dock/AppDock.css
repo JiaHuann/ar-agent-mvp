@@ -1,330 +1,64 @@
-/* ============================================================
- * 🔥 特性二: 应用 Dock 栏样式
- * 
- * 在 Agent 对话栏两侧展示，半透明毛玻璃
- * 小巧精致，不遮挡 AR 视野
- * ============================================================ */
-
 .app-dock {
-  position: absolute;
-  bottom: 58px; /* Agent 对话区上方 */
-  left: 0;
-  right: 0;
-  z-index: 36; /* 高于 agent-chat-area 的 35，确保前台显示 */
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 0 6px 0;
-  pointer-events: none;
-  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+  position:absolute; z-index:36; bottom:max(21px, calc(env(safe-area-inset-bottom) + 9px)); left:50%;
+  transform:translateX(-50%); color:white;
 }
-
-.app-dock.dock-hidden {
-  transform: translateY(calc(100% + 10px));
-  opacity: 0;
+.dock-apps-row, .dock-app-card, .dock-browse-hint {
+  background:var(--surface); border:1px solid var(--line); box-shadow:var(--shadow);
+  backdrop-filter:blur(22px) saturate(130%); -webkit-backdrop-filter:blur(22px) saturate(130%);
 }
-
-.app-dock.dock-visible {
-  transform: translateY(0);
-  opacity: 1;
-}
-
-/* ---- Dock 水平排列 ---- */
-.dock-apps-row {
-  display: flex;
-  gap: 8px;
-  pointer-events: auto;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-/* ---- Dock 图标（纯展示，无点击） ---- */
+.dock-apps-row { display:flex; gap:4px; padding:5px; border-radius:20px }
 .dock-icon {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  background: rgba(15, 15, 30, 0.12);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: 10px;
-  padding: 4px 8px 3px;
-  user-select: none;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  min-width: 40px;
+  display:grid; justify-items:center; align-items:center; position:relative; gap:3px;
+  height:48px; width:54px; border:0; color:#dbe6ef; font-size:11px;
+  background:none; border-radius:14px; cursor:pointer;
 }
-
-.dock-icon.dock-browsing {
-  background: rgba(15, 15, 30, 0.3);
-}
-
-/* 🔥 高亮选中（dock_browse 模式下 L/R 切换） */
-.dock-icon-highlighted {
-  background: rgba(84, 160, 255, 0.2) !important;
-  border-color: rgba(84, 160, 255, 0.5) !important;
-  box-shadow: 0 0 16px rgba(84, 160, 255, 0.3);
-  transform: scale(1.08);
-}
-
-/* 🔥 高亮环（选中图标额外视觉指示） */
-.dock-highlight-ring {
-  position: absolute;
-  inset: -3px;
-  border: 2px solid rgba(84, 160, 255, 0.6);
-  border-radius: 12px;
-  animation: dockHighlightPulse 1.5s ease-in-out infinite;
-  pointer-events: none;
-}
-
-@keyframes dockHighlightPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
-}
-
-.dock-icon-active {
-  background: rgba(84, 160, 255, 0.15);
-  border-color: rgba(84, 160, 255, 0.25);
-  box-shadow: 0 0 12px rgba(84, 160, 255, 0.15);
-}
-
-.dock-icon-svg {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  line-height: 1;
-}
-
-.dock-icon-name {
-  font-size: 8px;
-  color: rgba(255, 255, 255, 0.45);
-  font-weight: 500;
-}
-
-.dock-icon-active .dock-icon-name,
-.dock-icon-highlighted .dock-icon-name {
-  color: rgba(84, 160, 255, 0.8);
-}
-
-/* 未读标记 */
-.dock-badge {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  background: #ff6b6b;
-  color: #fff;
-  font-size: 7px;
-  font-weight: 700;
-  min-width: 12px;
-  height: 12px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 3px;
-  line-height: 1;
-}
-
-/* 🔥 Dock 浏览提示 */
+.dock-icon-svg { display:flex }
+.dock-icon-highlighted,.dock-icon-active { color:var(--mint); background:#59ffd61c; box-shadow:inset 0 0 0 1px #79ecd94a }
+.dock-icon:hover { background:#ffffff1a }
+.dock-badge { position:absolute; top:0; right:5px; border-radius:99px; padding:1px 4px; background:#ec795f; color:white }
 .dock-browse-hint {
-  position: absolute;
-  bottom: 108px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 37;
-  background: rgba(12, 12, 28, 0.15);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  border: 1px solid rgba(84, 160, 255, 0.2);
-  border-radius: 8px;
-  padding: 4px 12px;
-  pointer-events: none;
-  animation: dockHintIn 0.3s ease;
+  position:absolute; left:50%; transform:translateX(-50%); bottom:90px;
+  font-size:11px; border-radius:18px; padding:6px 12px; z-index:36; white-space:nowrap;
 }
-
-@keyframes dockHintIn {
-  from { opacity: 0; transform: translateX(-50%) translateY(4px); }
-  to { opacity: 1; transform: translateX(-50%) translateY(0); }
-}
-
-.dock-hint-text {
-  font-size: 10px;
-  color: rgba(84, 160, 255, 0.8);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-/* 🔥 Dock 卡片中的关闭提示（替代按钮） */
-.dock-card-hint {
-  font-size: 9px;
-  color: rgba(255, 255, 255, 0.35);
-  font-weight: 500;
-}
-
-/* 🔥 Agent 动态更新内容的 LIVE 标记 */
-.dock-card-live-badge {
-  font-size: 7px;
-  font-weight: 700;
-  color: #2ecc71;
-  background: rgba(46, 204, 113, 0.15);
-  border: 1px solid rgba(46, 204, 113, 0.3);
-  border-radius: 4px;
-  padding: 1px 4px;
-  letter-spacing: 0.5px;
-  animation: livePulse 2s ease-in-out infinite;
-}
-
-@keyframes livePulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
-}
-
-/* ---- App 弹出卡片 ---- */
 .dock-app-card {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(12, 12, 28, 0.18);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 14px;
-  min-width: 200px;
-  max-width: 260px;
-  pointer-events: auto;
-  animation: dockCardIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  position:absolute; bottom:calc(100% + 10px); left:50%; transform:translateX(-50%);
+  width:clamp(270px,32vw,360px); max-height:calc(100dvh - 168px); border-radius:19px;
+  padding:10px 12px; display:flex; flex-direction:column;
+  overflow:hidden; animation:open-dock .2s ease-out;
 }
-
-@keyframes dockCardIn {
-  from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(0.95); }
-  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+@keyframes open-dock { from {opacity:0; transform:translate(-50%,6px)} }
+.dock-card-header { display:flex; align-items:center; gap:8px; font-size:15px; margin:0 0 7px 3px }
+.dock-card-header button { color:var(--muted); border:none; cursor:pointer; font:inherit; background:none }
+.dock-card-header .switch-day { font-size:11px; margin-left:auto; color:var(--mint); padding:6px 3px }
+.dock-card-header .dock-close { font-size:20px; width:26px; height:26px; background:#ffffff0c; border-radius:50% }
+.dock-card-header:not(:has(.switch-day)) .dock-close { margin-left:auto }
+.dock-card-body { overflow:auto; min-height:0; scrollbar-width:thin }
+.agenda-row {
+  display:grid; grid-template-columns:58px 1fr 12px; gap:7px; align-items:center; padding:7px 10px;
+  width:100%; text-align:left; border:1px solid transparent; border-radius:12px; font-size:13px;
+  background:none; color:#f2f7ff; line-height:1.28; cursor:pointer; overflow-wrap:anywhere;
 }
-
-.dock-card-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+.agenda-row.current,.agenda-row:hover,.dock-mode-preview,.dock-option-selected {
+  background:linear-gradient(105deg,#57e0ac23,#58bdd215); border-color:#90fbd538;
 }
-
-.dock-card-icon { font-size: 16px; }
-.dock-card-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.9);
-  flex: 1;
+.agenda-row small { display:block; color:var(--muted); font-size:11px; margin-top:2px }
+.agenda-time { color:var(--mint); font-size:16px; font-variant-numeric:tabular-nums; font-weight:600 }
+.row-open { color:#b3ecdf; font-size:20px }
+.agenda-empty { padding:14px 5px; font-size:13px; line-height:1.7 }
+.agenda-help { margin-top:6px; padding-top:7px; color:var(--muted); font-size:10.5px; border-top:1px solid var(--line); text-align:center }
+.dock-card-item { display:flex; align-items:center; gap:10px; padding:8px; border:1px solid transparent; border-radius:10px }
+.dock-card-item-info { display:flex; flex-direction:column; gap:4px; font-size:13px }
+.dock-card-item-sub, .dock-card-live-badge { color:var(--muted); font-size:11px }
+.dock-mode-active,.dock-mode-check,.dock-option-arrow { color:var(--mint) }
+.dock-immersive .dock-app-card { width:min(52vw,500px); box-shadow:0 0 0 100vmax #07161d85 }
+@media(max-height:390px) {
+  .dock-icon { height:42px; gap:1px }
+  .dock-app-card { max-height:calc(100dvh - 148px); padding:7px 9px }
+  .agenda-row { padding:4px 9px }
+  .dock-card-header { margin-bottom:4px }
+  .agenda-help { padding-top:4px; margin-top:3px }
 }
-
-.dock-card-body {
-  padding: 6px 10px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.dock-card-item {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 4px 0;
-}
-
-.dock-card-item-icon {
-  font-size: 14px;
-  flex-shrink: 0;
-}
-
-.dock-card-item-info {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  flex: 1;
-  overflow: hidden;
-}
-
-.dock-card-item-title {
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.85);
-  font-weight: 600;
-}
-
-.dock-card-item-sub {
-  font-size: 9px;
-  color: rgba(255, 255, 255, 0.4);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ============================================================
- * 🔥 模式切换卡片 - Agent/静默模式
- * ============================================================ */
-
-.dock-mode-active {
-  background: rgba(84, 160, 255, 0.12);
-  border-radius: 8px;
-  padding: 6px 8px !important;
-  border: 1px solid rgba(84, 160, 255, 0.25);
-  position: relative;
-}
-
-.dock-mode-active .dock-card-item-title {
-  color: rgba(84, 160, 255, 0.95);
-}
-
-.dock-mode-active .dock-card-item-sub {
-  color: rgba(84, 160, 255, 0.55);
-}
-
-.dock-mode-inactive {
-  opacity: 0.45;
-  padding: 6px 8px !important;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  transition: opacity 0.2s ease;
-}
-
-/* 🔥 预览选中态（左右键切换时高亮，上键确认才生效） */
-.dock-mode-preview {
-  opacity: 0.85 !important;
-  border: 1px dashed rgba(84, 160, 255, 0.5) !important;
-  background: rgba(84, 160, 255, 0.08);
-}
-
-.dock-mode-check {
-  font-size: 12px;
-  color: rgba(84, 160, 255, 0.9);
-  font-weight: 700;
-  flex-shrink: 0;
-  animation: modeCheckIn 0.3s ease;
-}
-
-@keyframes modeCheckIn {
-  from { opacity: 0; transform: scale(0.5); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-/* 🔥 Dock 聚焦模式：选项选中高亮 */
-.dock-option-selected {
-  background: rgba(84, 160, 255, 0.12);
-  border-radius: 8px;
-  padding: 6px 8px !important;
-  border: 1px solid rgba(84, 160, 255, 0.3);
-  transition: all 0.2s ease;
-}
-
-.dock-option-selected .dock-card-item-title {
-  color: rgba(84, 160, 255, 0.95);
-}
-
-.dock-option-arrow {
-  font-size: 10px;
-  color: rgba(84, 160, 255, 0.8);
-  flex-shrink: 0;
-  animation: modeCheckIn 0.2s ease;
+@media(orientation:portrait) {
+  .app-dock,.dock-browse-hint { left:calc(50% + 25px) }
+  .dock-app-card { max-width:calc(100vw - 72px) }
 }
