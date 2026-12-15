@@ -35,14 +35,14 @@ export interface ApiConfig {
 const DEFAULT_CONFIG: ApiConfig = {
   text: {
     baseUrl: 'https://coding.dashscope.aliyuncs.com/v1',
-    apiKey: 'sk-sp-83f27affc0c84443ab41032dc0487a78',
+    apiKey: '*****',
     model: 'qwen3.5-plus',
     maxTokens: 1024,
     temperature: 0.3,
   },
   vision: {
     baseUrl: 'https://coding.dashscope.aliyuncs.com/v1',
-    apiKey: 'sk-sp-83f27affc0c84443ab41032dc0487a78',
+    apiKey: '*****',
     model: 'qwen3.5-plus',
     maxTokens: 1024,
     temperature: 0.7,
@@ -93,6 +93,11 @@ function saveConfig(config: ApiConfig): void {
 // 公共 API
 // ============================================================
 
+/** 空白或星号占位符不允许发起模型请求。 */
+export function hasApiKey(key: string): boolean {
+  return typeof key === 'string' && /[^\s*]/.test(key);
+}
+
 /** 获取当前完整配置 */
 export function getApiConfig(): ApiConfig {
   return loadConfig();
@@ -113,7 +118,6 @@ export function updateTextApiConfig(patch: Partial<ApiEndpointConfig>): void {
   const config = loadConfig();
   config.text = { ...config.text, ...patch };
   saveConfig(config);
-  console.log('[ApiConfig] 文本 API 配置已更新:', config.text);
 }
 
 /** 更新视觉 API 配置（部分更新） */
@@ -121,7 +125,6 @@ export function updateVisionApiConfig(patch: Partial<ApiEndpointConfig>): void {
   const config = loadConfig();
   config.vision = { ...config.vision, ...patch };
   saveConfig(config);
-  console.log('[ApiConfig] 视觉 API 配置已更新:', config.vision);
 }
 
 /** 重置为默认配置 */

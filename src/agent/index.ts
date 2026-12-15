@@ -1,3 +1,4 @@
+import { getVisionApiConfig, hasApiKey } from './api-config';
 import { ContextEngine } from './context-engine';
 import { DecisionEngine } from './decision-engine';
 import { ClawRegistry } from './claw-interface';
@@ -758,6 +759,7 @@ export class ARClaw {
    */
   private async performVisionScan(): Promise<void> {
     if (this.isVisionScanning || !this.captureFrameCallback) return;
+    if (!hasApiKey(getVisionApiConfig().apiKey)) return;
 
     const now = Date.now();
     if (now - this.lastVisionScanTime < this.VISION_SCAN_INTERVAL * 0.8) return;

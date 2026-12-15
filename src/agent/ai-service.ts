@@ -7,7 +7,7 @@
  * 🔥 普通文本 API 和视觉 API 独立配置，均从 api-config 读取
  */
 
-import { getTextApiConfig, getVisionApiConfig } from './api-config';
+import { getTextApiConfig, getVisionApiConfig, hasApiKey } from './api-config';
 
 interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -25,6 +25,9 @@ interface AIResponse {
  */
 async function callLLM(messages: ChatMessage[]): Promise<AIResponse> {
   const cfg = getTextApiConfig();
+  if (!hasApiKey(cfg.apiKey)) {
+    return { content: '', success: false, error: '请先在设置中填写文本 API Token' };
+  }
   try {
     const response = await fetch(`${cfg.baseUrl}/chat/completions`, {
       method: 'POST',
@@ -261,6 +264,9 @@ export async function analyzeEnvironmentVision(
   userContextDesc: string,
   memorySummary: string
 ): Promise<VisionAnalysisResult | null> {
+  const vCfg = getVisionApiConfig();
+  if (!hasApiKey(vCfg.apiKey)) return null;
+
   const systemPrompt = `你是一个 AR 空间智能 Agent 的视觉感知模块。你能通过摄像头"看到"用户当前的环境，同时掌握完整的用户上下文信息和历史记忆。
 
 你的任务是：
@@ -304,7 +310,6 @@ ${memorySummary || '暂无历史记忆'}
 请分析摄像头画面，结合上下文给出主动建议。`;
 
   try {
-    const vCfg = getVisionApiConfig();
     const response = await fetch(`${vCfg.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {

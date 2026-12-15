@@ -14,7 +14,7 @@
 
 import type { Tool, ToolContext, ToolResult } from './tools/types';
 import { ToolRegistry } from './tools/tool-registry';
-import { getApiConfig } from './api-config';
+import { getApiConfig, hasApiKey } from './api-config';
 
 /** Skill 定义格式 */
 export interface SkillDefinition {
@@ -273,6 +273,7 @@ export class SkillManager {
     // 🔥 调用 LLM 动态生成
     try {
       const cfg = getApiConfig().text;
+      if (!hasApiKey(cfg.apiKey)) return null;
       const interestsHint = userInterests && Object.keys(userInterests).length > 0
         ? `\n用户兴趣偏好: ${Object.entries(userInterests).slice(0, 5).map(([k, v]) => `${k}(${v})`).join(', ')}`
         : '';
